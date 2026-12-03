@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- 在覆盖总览新增按行与分支计数加权的总体覆盖率，提示漏采文件或报告统计范围。
+
 ## 0.2.2
 
 - 识别 `sonar-project.properties` 的源码范围、排除规则和 LCOV 路径，保留 CoverView 显式配置的优先级。

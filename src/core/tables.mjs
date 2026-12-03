@@ -1,5 +1,10 @@
 export const metricKinds = ['lines', 'functions', 'branches', 'statements'];
 export const ratio = (covered, total) => ({ covered, total, pct: total ? Math.round(covered / total * 10000) / 100 : null });
+export function overallCoverage(summary) {
+  const lines = summary?.lines;
+  const branches = summary?.branches;
+  return ratio((lines?.covered ?? 0) + (branches?.covered ?? 0), (lines?.total ?? 0) + (branches?.total ?? 0));
+}
 export function aggregate(rows) {
   return Object.fromEntries(metricKinds.map(kind => [kind, ratio(rows.reduce((n, row) => n + (row.metrics?.[kind]?.covered || 0), 0), rows.reduce((n, row) => n + (row.metrics?.[kind]?.total || 0), 0))]));
 }

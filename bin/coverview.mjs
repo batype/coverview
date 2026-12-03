@@ -40,7 +40,7 @@ const help = `CoverView · 测试覆盖率与源码缺口看板
 try {
   const args = process.argv.slice(2), options = {};
   if (args.includes('--help') || args.includes('-h')) { console.log(help); process.exit(0); }
-  if (args.includes('--version')) { console.log('0.2.2'); process.exit(0); }
+  if (args.includes('--version')) { console.log('0.2.3'); process.exit(0); }
   const init = args[0] === 'init';
   if (init) args.shift();
   for (let i = 0; i < args.length; i += 2) {

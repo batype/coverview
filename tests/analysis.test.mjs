@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { normalizeReport } from '../src/core/coverage.mjs';
-import { buildTables } from '../src/core/tables.mjs';
+import { buildTables, overallCoverage, ratio } from '../src/core/tables.mjs';
 import { parsePatch, measureChanges } from '../src/core/changes.mjs';
 import { normalizeExecution } from '../src/core/execution.mjs';
 import { loadConfig } from '../src/node/config.mjs';
@@ -29,6 +29,14 @@ test('file and directory tables preserve unknown files and weight all four metri
   assert.equal(tables.modules.find(row => row.path === 'src').missing, 1);
   assert.equal(tables.modules.find(row => row.path === 'src/sub').metrics.lines.pct, 0);
   assert.equal(tables.summary.functions.pct, null);
+});
+test('overall coverage weights line and branch counters and distinguishes zero coverage from no data', () => {
+  const summary = { lines: ratio(80, 100), branches: ratio(4, 10), functions: ratio(0, 30), statements: ratio(40, 60) };
+  assert.deepEqual(overallCoverage(summary), { covered: 84, total: 110, pct: 76.36 });
+  assert.deepEqual(overallCoverage({ ...summary, branches: ratio(0, 0) }), summary.lines);
+  assert.deepEqual(overallCoverage({ lines: ratio(0, 3) }), { covered: 0, total: 3, pct: 0 });
+  assert.deepEqual(overallCoverage(null), { covered: 0, total: 0, pct: null });
+  assert.equal(overallCoverage({ lines: ratio(0, 0), branches: ratio(0, 0) }).pct, null);
 });
 test('scope audit applies include/exclude, finds missing and unexpected report files, and rejects unsafe links', async t => {
   const root = await project(t);

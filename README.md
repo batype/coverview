@@ -8,7 +8,7 @@
 
 ## 核心能力
 
-- 查看行、函数、语句、分支的全项目汇总，统计按可执行项加权。
+- 覆盖总览展示总体覆盖率，以及行、函数、语句、分支四项明细。所有百分比按可执行项的数量加权。
 - 统计范围核验：应统计、已采集、缺少数据、完全未执行、排除文件和报告范围外文件。
 - 完整模块 / 文件表：行、函数、语句、分支的覆盖率、covered / total 与未覆盖数量，支持筛选、排序与源码定位。
 - Git 变更覆盖：当前工作区相对基准提交，区分独立行计数、涉及语句与来源未核验的内容。
@@ -38,14 +38,14 @@
    ```
 
    例如，若已安装的 Vitest 是 `4.1.12`，安装 `npm install -D @vitest/coverage-v8@4.1.12`。已有可用的测试配置和测试用例时，可以直接沿用。
-3. 下载 [v0.2.2 安装包](https://github.com/batype/coverview/releases/download/v0.2.2/batype-coverview-0.2.2.tgz)，把文件放在当前项目目录，然后运行：
+3. 下载 [v0.2.3 安装包](https://github.com/batype/coverview/releases/download/v0.2.3/batype-coverview-0.2.3.tgz)，把文件放在当前项目目录，然后运行：
 
    ```sh
-   npm install -D ./batype-coverview-0.2.2.tgz
+   npm install -D ./batype-coverview-0.2.3.tgz
    npx coverview
    ```
 
-4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.2 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
+4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.3 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
 
 CLI 使用当前项目的 Vitest 配置运行测试，并指定 V8 覆盖率采集、文件范围、报告目录和 JSON 输出。测试结果另行保存在 `.coverview/`，常用的本地产物可以加到 `.gitignore`。普通自动采集和手动运行 Vitest 时，请用独立的覆盖率目录存放报告。Vitest 默认会在执行前清理输出目录。 [Vitest 覆盖率配置](https://vitest.dev/config/coverage.html#coverage-reportsdirectory)
 
@@ -145,6 +145,12 @@ export default defineConfig(withCoverView({
 ```
 
 该函数保留已有配置、include 和 reporter，补充完整 JSON reporter，不会默认开启覆盖率。之后运行 `vitest run --coverage`，再启动 `coverview` 查看。
+
+## 总体覆盖率
+
+总体覆盖率 = **（已覆盖行数 + 已覆盖分支数）÷（可执行行数 + 分支总数）**。例如覆盖 80 / 100 行、4 / 10 个分支时，总体覆盖率为 84 / 110，约 76.4%。函数与语句覆盖率仍作为独立指标展示。
+
+本地看板按照当前统计范围内的已采集项计算。缺少文件数据时，卡片会标出漏采数量。单独导入 JSON 时，以报告内文件为范围。没有行和分支计数时显示 `—`。公式使用 Istanbul 报告中的行与分支，SonarQube 数值可能因覆盖口径和配置而异。
 
 ## 四项分析的统计口径
 

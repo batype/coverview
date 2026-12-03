@@ -1,6 +1,6 @@
 import React from 'react';
 
-const release = 'https://github.com/batype/coverview/releases/download/v0.2.2/batype-coverview-0.2.2.tgz';
+const release = 'https://github.com/batype/coverview/releases/download/v0.2.3/batype-coverview-0.2.3.tgz';
 const manualCoverage = 'npx vitest run --coverage.enabled --coverage.reporter=json --coverage.reportsDirectory=coverage';
 
 function Command({ children, label, onCopy }) {
@@ -22,9 +22,9 @@ export function SetupGuide({ onCopy, onClose }) {
         <h3>在本地看板运行测试</h3>
         <ol>
           <li>进入实际运行测试的项目或子项目目录，使用 Node.js 22.12+ 和 Vitest 4 / 5。覆盖率插件 <code>@vitest/coverage-v8</code> 要与 Vitest 完全同版本。</li>
-          <li><a href={release}>下载 v0.2.2 安装包</a>，放到项目目录后安装并启动。</li>
+          <li><a href={release}>下载 v0.2.3 安装包</a>，放到项目目录后安装并启动。</li>
         </ol>
-        <Command label="复制安装和启动命令" onCopy={onCopy}>{'npm install -D ./batype-coverview-0.2.2.tgz\nnpx coverview'}</Command>
+        <Command label="复制安装和启动命令" onCopy={onCopy}>{'npm install -D ./batype-coverview-0.2.3.tgz\nnpx coverview'}</Command>
         <p>打开终端打印的本地地址，点击「运行测试」。首次没有报告时，终端会提示如何生成。默认文件是 <code>coverage/coverage-final.json</code>，生成后看板自动刷新。</p>
       </section>
 

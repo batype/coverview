@@ -31,3 +31,13 @@
 .setup-guide .setup-code code{min-width:0;white-space:pre-wrap;overflow-wrap:break-word}
 .setup-guide-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:24px;font-size:13px}
 .report-empty-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+
+.overall-card{display:flex;align-items:center;gap:clamp(18px,5vw,56px);margin-bottom:16px;padding:20px 22px;border-left:4px solid var(--status)}
+.overall-value{flex:none;min-width:120px}
+.overall-value h2{margin:0;font-weight:650}
+.overall-value>strong{display:block;margin-top:5px;font-size:clamp(32px,5vw,46px);line-height:1.15;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:var(--text)}
+.overall-details{flex:1;min-width:0}
+.overall-details p{margin:0;color:var(--text);font-size:14px}
+.overall-details small{display:block;margin-top:8px;color:var(--muted);font-size:12px;line-height:1.5}
+.overall-details .meter{height:6px;margin-top:10px}
+@media(max-width:720px){.overall-card{align-items:flex-start;flex-direction:column;gap:10px;padding:15px 16px}.overall-details{width:100%}}

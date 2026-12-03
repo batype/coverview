@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScopePanel, TablesPanel, ChangesPanel, ExecutionPanel } from './AnalysisPanels.jsx';
 import { SetupGuide } from './SetupGuide.jsx';
+import { overallCoverage } from '../core/tables.mjs';
 import { normalizeReport } from '../core/coverage.mjs';
 const views = { overview: '覆盖总览', scope: '统计范围核验', tables: '模块 / 文件指标', changes: '变更代码覆盖', execution: '测试执行概况' };
 const names = { lines: '代码行', functions: '函数', branches: '分支', statements: '语句' };
@@ -27,6 +28,24 @@ function Icon({ name, size = 18 }) {
     download: <><path d="M12 3v13m-5-5 5 5 5-5M4 18v3h16v-3"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.file}</svg>;
+}
+function OverallCard({ summary, scope }) {
+  const metric = overallCoverage(summary);
+  const missing = scope?.missing?.length ?? 0;
+  const note = !summary ? '等待覆盖率报告' : !scope ? '仅统计报告内文件，项目范围未核验' : missing ? `仅统计已采集项 · ${missing} 个应统计文件缺少数据` : `已采集 ${scope.measured} / ${scope.expected} 个范围内文件`;
+  return (
+    <section className={`metric-card overall-card ${tone(metric)}`} aria-labelledby="overall-heading">
+      <div className="overall-value">
+        <h2 id="overall-heading" className="metric-label">总体覆盖率</h2>
+        <strong>{fmt(metric)}</strong>
+      </div>
+      <div className="overall-details">
+        <p>{metric.total ? <>行与分支合计覆盖 <strong>{metric.covered} / {metric.total}</strong> 项</> : summary ? '当前统计范围内无行或分支计数' : '生成或导入报告后显示整体比例'}</p>
+        <div className="meter" aria-hidden="true"><i style={{ width: `${metric.pct ?? 0}%` }}/></div>
+        <small>{note}</small>
+      </div>
+    </section>
+  );
 }
 function treeOf(files) {
   const root = { folders: {}, files: [] };
@@ -191,6 +210,7 @@ export default function App() {
   const lineMap = new Map(file?.lines.map(line => [line.line, line]) || []);
   const lines = source.split('\n'), issueLines = new Set(file?.issues.map(issue => issue.line));
   const visibleLines = lines.map((text, i) => ({ text, number: i + 1 })).filter(row => row.number > chunk * 400 && row.number <= (chunk + 1) * 400 && (!onlyGapLines || issueLines.has(row.number)));
+  const summary = report ? analysis?.tables?.summary ?? report.summary : null;
   const stale = backend?.run && !backend.run.running && !backend.run.reportGenerated;
   return <div className="app-shell">
     <aside className="sidebar">
@@ -228,8 +248,8 @@ export default function App() {
         {view === 'changes' && <ChangesPanel analysis={analysis} mode={mode} onBase={changeBase} onSelect={chooseFile}/>}
         {view === 'execution' && <ExecutionPanel analysis={analysis} run={backend?.run}/>}
         {view === 'overview' && <>
-        <p className="analysis-note">{analysis?.scope ? `当前范围 ${analysis.scope.expected} 个文件，已采集 ${analysis.scope.measured} 个。下列百分比仅代表已采集项。` : '下列百分比仅代表报告内文件；项目全量统计范围尚未核验。'}</p>
-        <section className="metrics" aria-label="项目覆盖率">{Object.entries(names).map(([key, label]) => { const metric = analysis?.tables?.summary?.[key] || report?.summary[key]; return <div className={`metric-card ${tone(metric)}`} key={key}><div className="metric-label">{label}覆盖率<Icon name={key === 'branches' ? 'branch' : 'code'} size={17}/></div><strong>{fmt(metric)}</strong><span>{metric ? `${metric.covered} / ${metric.total} 个${label === '代码行' ? '可执行行' : label}已覆盖` : '等待报告数据'}</span><div className="meter"><i style={{ width: `${metric?.pct || 0}%` }}/></div></div>; })}</section>
+        <OverallCard summary={summary} scope={analysis?.scope}/>
+        <section className="metrics" aria-label="项目覆盖率">{Object.entries(names).map(([key, label]) => { const metric = summary?.[key]; return <div className={`metric-card ${tone(metric)}`} key={key}><div className="metric-label">{label}覆盖率<Icon name={key === 'branches' ? 'branch' : 'code'} size={17}/></div><strong>{fmt(metric)}</strong><span>{metric ? `${metric.covered} / ${metric.total} 个${label === '代码行' ? '可执行行' : label}已覆盖` : '等待报告数据'}</span><div className="meter"><i style={{ width: `${metric?.pct || 0}%` }}/></div></div>; })}</section>
         <div className="scope-line"><span><Icon name="folder" size={15}/>{report?.fileCount || 0} 个文件 <b>·</b> {report?.uncoveredFiles || 0} 个完全未覆盖 <b>·</b> {report?.issueCount || 0} 处待检查缺口</span><button onClick={exportGaps} disabled={!report}><Icon name="download" size={15}/>导出未覆盖清单</button></div>
         {report && file ? <section className="explorer">
           <div className="source-panel"><div className="file-heading"><span className="file-icon"><Icon name="file"/></span><div><h2>{file.path.split('/').at(-1)}</h2><span>{file.path}</span></div><span className={`file-score ${tone(file.metrics.lines)}`}>{fmt(file.metrics.lines)} 行覆盖</span></div>
@@ -242,7 +262,7 @@ export default function App() {
           <aside className="gaps-panel"><div className="gaps-heading"><span className="gap-symbol"><Icon name="branch"/></span><div><h2>待补测位置</h2><p>点击定位到具体代码</p></div><span className="count-badge">{file.issues.length}</span></div><div className="gap-filters">{[['all', '全部'], ['branch', '分支'], ['function', '函数'], ['line', '行']].map(([key, label]) => <button className={gapFilter === key ? 'active' : ''} key={key} onClick={() => setGapFilter(key)}>{label}</button>)}</div><div className="gap-list">{issues.map((issue, i) => <button className={`gap-item ${focusLine === issue.line ? 'selected' : ''}`} onClick={() => jump(issue)} key={`${issue.kind}-${issue.line}-${i}`}><span className={`kind-tag ${issue.kind}`}>{kinds[issue.kind]}</span><span className="issue-line">L{issue.line}</span><strong>{issue.title}</strong><p>{issue.detail}</p><span className="locate-label">查看源码</span></button>)}{!issues.length && <div className="small-empty"><Icon name="check" size={24}/><p>当前分类没有未覆盖项</p></div>}</div><div className="gap-tip">先补关键分支与异常路径，再考虑提升整体覆盖率。</div></aside>
         </section> : <section className="empty-state report-empty"><Icon name="grid" size={40}/><h2>{mode === 'loading' ? '正在连接看板…' : report ? '统计范围内没有文件' : '从第一份覆盖率报告开始'}</h2><p>{report ? '检查 include 是否匹配实际源码；没有可执行项时显示 —，不会当作 100%。' : '已有报告可以直接导入；已接入 Vitest 的本地项目可以点击“运行测试”。'}</p><div className="report-empty-actions"><button className="button" onClick={() => importRef.current.click()}>导入 coverage-final.json</button>{!report && <button className="button" onClick={() => setOnboarding(true)}>如何生成报告</button>}</div></section>}
         </>}
-        <footer className="bottom-note"><span>CoverView · 0.2.2</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
+        <footer className="bottom-note"><span>CoverView · 0.2.3</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
       </div>
     </main>
     <input type="file" accept=".json,application/json" ref={importRef} onChange={importReport} hidden aria-label="导入覆盖率 JSON"/>

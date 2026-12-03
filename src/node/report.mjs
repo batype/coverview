@@ -1,5 +1,6 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, dirname, basename } from 'node:path';
+import { hash } from './scope.mjs';
 import { normalizeReport } from '../core/coverage.mjs';
 import { inside } from './config.mjs';
 export async function readCoverage(config) {
@@ -9,7 +10,8 @@ export async function readCoverage(config) {
   if (!inside(config.root, actual)) throw new Error('报告符号链接指向了项目目录外。');
   const info = await stat(actual);
   if (info.size > 32 * 1024 * 1024) throw new Error('报告超过 32 MB，请缩小统计范围。');
-  const raw = JSON.parse(await readFile(actual, 'utf8'));
+  const text = await readFile(actual, 'utf8');
+  const raw = JSON.parse(text);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('报告应是 Istanbul JSON 对象。');
   const accepted = {}, sources = new Map();
   let ignored = 0;
@@ -25,7 +27,7 @@ export async function readCoverage(config) {
   }
   const report = normalizeReport(accepted, { root: config.root });
   for (const file of report.files) sources.set(file.id, resolve(config.root, file.path));
-  return { status: 'ready', report, ignored, sources, generatedAt: info.mtime.toISOString(), signature: `${info.mtimeMs}:${info.size}` };
+  return { status: 'ready', report, ignored, sources, reportHash: hash(text), generatedAt: info.mtime.toISOString(), signature: `${info.mtimeMs}:${info.ctimeMs}:${info.size}` };
 }
 export async function readSource(config, sources, id) {
   const file = sources.get(id);

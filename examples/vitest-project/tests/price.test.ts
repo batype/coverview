@@ -7,3 +7,6 @@ describe('示例项目：刻意保留部分未覆盖场景', () => {
   it('校验正常邮箱', () => expect(isValidEmail('hello@example.com')).toBe(true));
   it('拒绝无效邮箱', () => expect(isValidEmail('invalid')).toBe(false));
 });
+
+it.skip('大额订单的人工审核流程', () => {});
+it.todo('优惠券过期时拒绝结算');

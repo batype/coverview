@@ -5,16 +5,26 @@ import { fileURLToPath } from 'node:url';
 import { resolve, extname } from 'node:path';
 import { loadConfig, inside } from './config.mjs';
 import { readCoverage, readSource } from './report.mjs';
+import { analyzeProject } from './analysis.mjs';
+import { resolveBase } from './git.mjs';
 import { makeRunner } from './runner.mjs';
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
 export async function startCoverView(options = {}) {
   const config = await loadConfig(options), runner = makeRunner(config);
   const token = randomBytes(24).toString('hex');
-  let cached, cachedStamp = '', reportError = '';
+  let cached, cachedStamp = '', reportError = '', analysisCache, analysisAt = 0, analysisKey = '';
+  async function analysis() {
+    const data = await coverage();
+    const key = `${data.signature}:${runner.run?.id}:${runner.run?.running}:${config.baseRef}`;
+    if (!analysisCache || key !== analysisKey || Date.now() - analysisAt > 2500) {
+      analysisCache = await analyzeProject(config, data, runner.run); analysisKey = key; analysisAt = Date.now();
+    }
+    return analysisCache;
+  }
   async function coverage() {
     const s = await stat(config.report).catch(() => null);
-    const stamp = s ? `${s.mtimeMs}:${s.size}` : 'missing';
+    const stamp = s ? `${s.mtimeMs}:${s.ctimeMs}:${s.size}` : 'missing';
     if (!cached || stamp !== cachedStamp) {
       try { cached = await readCoverage(config); reportError = ''; }
       catch (error) { cached = { status: 'invalid', report: null, sources: new Map(), signature: stamp }; reportError = error.message; }
@@ -32,6 +42,13 @@ export async function startCoverView(options = {}) {
       const url = new URL(req.url, `http://127.0.0.1:${port}`);
       if (req.method === 'POST') {
         if (req.headers['x-coverview-token'] !== token || !req.headers['content-type']?.startsWith('application/json')) return json(res, 403, { error: '本地运行令牌无效，请刷新页面。' });
+        if (url.pathname === '/api/base') {
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 2048) return json(res, 413, { error: '参数过长。' }); }
+          const { baseRef } = JSON.parse(body);
+          try { await resolveBase(config, baseRef); } catch { return json(res, 422, { error: '无法解析该 Git 分支或提交。' }); }
+          config.baseRef = baseRef; analysisCache = null; return json(res, 200, { ok: true });
+        }
         if (url.pathname === '/api/run') { runner.start(); return json(res, 202, { ok: true }); }
         if (url.pathname === '/api/stop') { runner.stop(); return json(res, 202, { ok: true }); }
         return json(res, 404, { error: '未找到接口。' });
@@ -39,8 +56,9 @@ export async function startCoverView(options = {}) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '不支持的请求方法。' });
       if (url.pathname === '/api/state') {
         const data = await coverage();
-        return json(res, 200, { mode: 'local', project: config.name, include: config.include, token, runner: runner.runner, run: runner.run, report: { status: data.status, signature: data.signature, generatedAt: data.generatedAt, ignored: data.ignored, error: reportError } });
+        return json(res, 200, { mode: 'local', project: config.name, include: config.include, exclude: config.exclude, baseRef: config.baseRef, token, runner: runner.runner, run: runner.run, report: { status: data.status, signature: data.signature, generatedAt: data.generatedAt, ignored: data.ignored, error: reportError } });
       }
+      if (url.pathname === '/api/analysis') return json(res, 200, await analysis());
       if (url.pathname === '/api/report') { const data = await coverage(); return json(res, 200, { report: data.report, error: reportError }); }
       if (url.pathname === '/api/source') { const data = await coverage(); return json(res, 200, { source: await readSource(config, data.sources, url.searchParams.get('id')) }); }
       if (url.pathname.startsWith('/api/')) return json(res, 404, { error: '未找到接口。' });

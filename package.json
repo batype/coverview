@@ -1,6 +1,6 @@
 {
   "name": "@batype/coverview",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Local-first coverage explorer with a Vitest runner and source-level gap navigation.",
   "license": "MIT",
@@ -26,6 +26,7 @@
   },
   "files": [
     "bin",
+    "CHANGELOG.md",
     "src/core",
     "src/node",
     "src/vitest.mjs",
@@ -79,5 +80,9 @@
   "homepage": "https://batype.github.io/coverview/",
   "bugs": {
     "url": "https://github.com/batype/coverview/issues"
+  },
+  "dependencies": {
+    "picomatch": "4.0.7",
+    "tinyglobby": "0.2.17"
   }
 }

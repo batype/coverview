@@ -1,6 +1,12 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, readFile, rm, realpath, mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { inside } from './config.mjs';
+import { inventory, snapshot, settingsHash } from './scope.mjs';
+import { metadataDir, saveMetadata } from './metadata.mjs';
+import { normalizeExecution } from '../core/execution.mjs';
+import { readCoverage } from './report.mjs';
 import { dirname, resolve, basename } from 'node:path';
 import { spawn } from 'node:child_process';
 export function detectVitest(config) {
@@ -9,7 +15,7 @@ export function detectVitest(config) {
     const manifestPath = require.resolve('vitest/package.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const major = Number(manifest.version.split('.')[0]);
-    if (major < 4 || major >= 6) return { ready: false, version: manifest.version, reason: '首版支持 Vitest 4 / 5；也可直接打开已有 Istanbul JSON 报告。' };
+    if (major < 4 || major >= 6) return { ready: false, version: manifest.version, reason: '支持 Vitest 4 / 5；也可直接打开已有 Istanbul JSON 报告。' };
     let provider;
     try { provider = JSON.parse(readFileSync(require.resolve('@vitest/coverage-v8/package.json'), 'utf8')); }
     catch { return { ready: false, version: manifest.version, reason: `缺少覆盖率采集依赖。请执行 npm install -D @vitest/coverage-v8@${manifest.version}` }; }
@@ -24,25 +30,59 @@ export function makeRunner(config) {
   const runner = detectVitest(config);
   const publicRunner = { ready: runner.ready, version: runner.version, reason: runner.reason };
   function start() {
-    if (child) throw Object.assign(new Error('已有测试正在运行。'), { statusCode: 409 });
+    if (run?.running) throw Object.assign(new Error('已有测试正在运行。'), { statusCode: 409 });
     if (!runner.ready) throw Object.assign(new Error(runner.reason), { statusCode: 422 });
-    const args = [runner.entry, 'run', '--coverage.enabled', '--coverage.provider=v8', '--coverage.reporter=json', `--coverage.reportsDirectory=${dirname(config.report)}`, '--coverage.reportOnFailure', '--no-color'];
-    for (const pattern of config.include) args.push(`--coverage.include=${pattern}`);
-    for (const pattern of ['**/node_modules/**', '**/dist/**', '**/coverage/**', '**/*.{test,spec}.{js,ts,jsx,tsx}', '**/*.d.ts', '**/tests/**', '**/*.config.*']) args.push(`--coverage.exclude=${pattern}`);
-    run = { running: true, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, canceled: false, reportGenerated: false, logs: '' };
+    run = { id: randomUUID(), running: true, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, canceled: false, reportGenerated: false, execution: null, logs: '' };
     const current = run;
     const append = value => { current.logs = (current.logs + String(value)).slice(-100000); };
-    child = spawn(process.execPath, args, { cwd: config.root, shell: false, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout.on('data', append); child.stderr.on('data', append);
-    child.on('error', error => append(`\n${error.message}\n`));
-    child.on('close', async code => {
-      current.exitCode = code; current.finishedAt = new Date().toISOString();
-      const info = await stat(config.report).catch(() => null);
-      current.reportGenerated = Boolean(info && info.mtimeMs >= Date.parse(current.startedAt));
-      current.running = false; child = null;
-    });
+    (async () => {
+      let resultFile;
+      try {
+        let ancestor = dirname(config.report), actual;
+        while (!actual) {
+          try { actual = await realpath(ancestor); }
+          catch (error) { if (error.code !== 'ENOENT' || ancestor === dirname(ancestor)) throw error; ancestor = dirname(ancestor); }
+        }
+        if (!inside(config.root, actual)) throw new Error('报告目录不能指向项目外。');
+        await mkdir(dirname(config.report), { recursive: true });
+        const existing = await realpath(config.report).catch(() => null);
+        if (existing && !inside(config.root, existing)) throw new Error('报告不能指向项目外。');
+        const dir = await metadataDir(config);
+        resultFile = resolve(dir, `tests-${current.id}.json`);
+        const before = await snapshot(config, (await inventory(config)).expected);
+        const oldStat = await stat(config.report).catch(() => null);
+        const args = [runner.entry, 'run', '--coverage.enabled', '--coverage.provider=v8', '--coverage.reporter=json', `--coverage.reportsDirectory=${dirname(config.report)}`, '--coverage.reportOnFailure', '--reporter=default', '--reporter=json', `--outputFile.json=${resultFile}`, '--no-color'];
+        for (const pattern of config.include) args.push(`--coverage.include=${pattern}`);
+        for (const pattern of config.exclude) args.push(`--coverage.exclude=${pattern}`);
+        if (!current.canceled) {
+          current.exitCode = await new Promise(resolveExit => {
+            child = spawn(process.execPath, args, { cwd: config.root, shell: false, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+            child.stdout.on('data', append); child.stderr.on('data', append);
+            child.on('error', error => append(`\n${error.message}\n`));
+            child.on('close', code => resolveExit(code));
+          });
+          try {
+            if ((await stat(resultFile)).size > 16 * 1024 * 1024) throw new Error('测试结果超过 16 MB。');
+            current.execution = normalizeExecution(JSON.parse(await readFile(resultFile, 'utf8')), config.root);
+          } catch (error) { append(`\n测试概况未生成：${error.message}\n`); }
+          const data = await readCoverage(config), afterStat = await stat(config.report).catch(() => null);
+          current.reportGenerated = Boolean(!current.canceled && data.report && afterStat && afterStat.mtimeMs >= Date.parse(current.startedAt) && (!oldStat || oldStat.mtimeMs !== afterStat.mtimeMs || oldStat.size !== afterStat.size));
+          if (current.reportGenerated) {
+            const after = await snapshot(config, (await inventory(config)).expected);
+            const sources = Object.fromEntries(Object.entries(before).filter(([path, digest]) => after[path] === digest));
+            await saveMetadata(config, 'coverage-meta.json', { runId: current.id, reportHash: data.reportHash, settingsHash: settingsHash(config), sources });
+          }
+        }
+      } catch (error) { append(`\n${error.message}\n`); if (!current.canceled && current.exitCode === null) current.exitCode = 1; }
+      finally {
+        current.finishedAt = new Date().toISOString();
+        try { await saveMetadata(config, 'run.json', { ...current, running: false }); } catch (error) { append(`\n无法保存执行记录：${error.message}\n`); }
+        if (resultFile) await rm(resultFile, { force: true }).catch(() => {});
+        child = null; current.running = false;
+      }
+    })();
     return run;
   }
-  function stop() { if (child) { run.canceled = true; child.kill('SIGTERM'); } }
+  function stop() { if (run?.running) { run.canceled = true; child?.kill('SIGTERM'); } }
   return { runner: publicRunner, start, stop, get run() { return run; } };
 }

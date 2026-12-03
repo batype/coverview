@@ -64,7 +64,8 @@ export function normalizeReport(raw, options = {}) {
     const partial = new Set(issues.filter(issue => issue.kind === 'branch').map(issue => issue.line));
     const lines = [...lineHits].sort(([a], [b]) => a - b).map(([line, hits]) => ({ line, hits, state: hits === 0 ? 'miss' : mixed.has(line) || partial.has(line) ? 'partial' : 'hit' }));
     issues.sort((a, b) => a.line - b.line || a.kind.localeCompare(b.kind));
-    return { id: path, path, metrics, lines, issues };
+    const statementRanges = Object.entries(data.s).map(([id, hits]) => ({ start: data.statementMap[id].start.line, end: data.statementMap[id].end.line, hits }));
+    return { id: path, path, metrics, lines, issues, statementRanges };
   }).sort((a, b) => a.path.localeCompare(b.path));
   if (new Set(files.map(file => file.id)).size !== files.length) throw new Error('报告包含重复文件路径，请检查项目根目录。');
   const summary = Object.fromEntries(['lines', 'functions', 'branches', 'statements'].map(name => {

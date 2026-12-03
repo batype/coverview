@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ScopePanel, TablesPanel, ChangesPanel, ExecutionPanel } from './AnalysisPanels.jsx';
 import { normalizeReport } from '../core/coverage.mjs';
+const views = { overview: '覆盖总览', scope: '统计范围核验', tables: '模块 / 文件指标', changes: '变更代码覆盖', execution: '测试执行概况' };
 const names = { lines: '代码行', functions: '函数', branches: '分支', statements: '语句' };
 const kinds = { line: '代码行', function: '函数', branch: '分支' };
 const fmt = metric => metric?.pct === null || !metric ? '—' : `${Number(metric.pct.toFixed(1))}%`;
@@ -39,6 +41,8 @@ function Tree({ node, selected, onSelect }) {
 }
 export default function App() {
   const [report, setReport] = useState(null), [backend, setBackend] = useState(null), [mode, setMode] = useState('loading');
+  const [view, setView] = useState('overview'), [analysis, setAnalysis] = useState(null), [analysisError, setAnalysisError] = useState('');
+  const pendingJump = useRef(0);
   const modeRef = useRef('loading'), signature = useRef(''), sourceBundle = useRef({});
   const [project, setProject] = useState('CoverView'), [selected, setSelected] = useState('');
   const [search, setSearch] = useState(''), [onlyMissing, setOnlyMissing] = useState(false);
@@ -93,8 +97,12 @@ export default function App() {
         setProject(state.project);
         if (signature.current !== state.report.signature || state.report.status !== 'ready') {
           const data = await (await fetch(api('report'))).json();
-          if (active) { acceptReport(data.report); setError(data.error || ''); signature.current = state.report.signature; }
+          if (active && modeRef.current === 'live') { acceptReport(data.report); setError(data.error || ''); signature.current = state.report.signature; }
         }
+      }
+      if (modeRef.current === 'live') {
+        try { const result = await fetch(api('analysis')); const value = await result.json(); if (!result.ok) throw new Error(value.error); if (active && modeRef.current === 'live') { setAnalysis(value); setAnalysisError(''); } }
+        catch (err) { if (active && modeRef.current === 'live') setAnalysisError(`分析未完成：${err.message}`); }
       }
       if (active) timer = setTimeout(() => readLive().catch(() => { if (active) setError('本地服务连接中断，请确认 CLI 仍在运行后刷新页面。'); }), 1400);
     }
@@ -105,13 +113,13 @@ export default function App() {
         const response = await fetch(new URL('demo.json', baseURL));
         if (!response.ok) throw new Error('示例数据尚未构建，可以先导入自己的覆盖率报告。');
         const data = await response.json(); if (!active) return;
-        sourceBundle.current = data.sources; acceptReport(data.report);
+        sourceBundle.current = data.sources; setAnalysis(data.analysis || null); acceptReport(data.report);
       } catch (err) { if (active) setError(err.message); }
     });
     return () => { active = false; clearTimeout(timer); };
   }, []);
   useEffect(() => {
-    setFocusLine(0); setChunk(0); setSource(''); setSourceError('');
+    const target = pendingJump.current; pendingJump.current = 0; setFocusLine(target); setChunk(Math.floor(Math.max(0, target - 1) / 400)); setSource(''); setSourceError('');
     if (!selected) return;
     if (modeRef.current !== 'live') {
       const value = sourceBundle.current[selected];
@@ -125,7 +133,7 @@ export default function App() {
     }).catch(err => { if (err.name !== 'AbortError') setSourceError(err.message); });
     return () => controller.abort();
   }, [selected, sourceRevision]);
-  useEffect(() => { if (focusLine) codeRef.current?.querySelector(`[data-line="${focusLine}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [focusLine, chunk, activeTab]);
+  useEffect(() => { if (focusLine) codeRef.current?.querySelector(`[data-line="${focusLine}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [focusLine, chunk, activeTab, source, view]);
   async function runTests(stop = false) {
     setError('');
     try {
@@ -135,17 +143,28 @@ export default function App() {
       setToast(stop ? '正在停止测试' : '测试已开始，报告生成后自动更新');
     } catch (err) { setError(err.message); }
   }
+  function chooseFile(path, line = 0) {
+    if (!report?.files.some(file => file.id === path)) { setToast('该文件尚无报告数据，请重新运行测试'); return; }
+    setView('overview'); setActiveTab('code');
+    if (selected === path) { setFocusLine(line); setChunk(Math.floor(Math.max(0, line - 1) / 400)); }
+    else { pendingJump.current = line; setSelected(path); }
+  }
+  async function changeBase(baseRef) {
+    const response = await fetch(api('base'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CoverView-Token': backend.token }, body: JSON.stringify({ baseRef }) });
+    const data = await response.json(); if (!response.ok) throw new Error(data.error);
+    const next = await fetch(api('analysis')); const value = await next.json(); if (!next.ok) throw new Error(value.error); setAnalysis(value);
+  }
   async function importReport(event) {
     const input = event.target.files[0]; if (!input) return;
     try {
       if (input.size > 32 * 1024 * 1024) throw new Error('报告超过 32 MB，请缩小统计范围。');
       const data = normalizeReport(JSON.parse(await input.text()));
-      sourceBundle.current = {}; changeMode('import'); setProject(input.name); setError(''); acceptReport(data); setToast('报告已导入，请选择对应的源码目录');
+      sourceBundle.current = {}; setAnalysis(null); setAnalysisError(''); changeMode('import'); setProject(input.name); setError(''); acceptReport(data); setToast('报告已导入，请选择对应的源码目录');
     } catch (err) { setError(err.message); }
     event.target.value = '';
   }
   async function importDirectory(event) {
-    const inputs = [...event.target.files].filter(input => /\.(?:[cm]?[jt]sx?|vue|svelte)$/.test(input.name));
+    const inputs = [...event.target.files].filter(input => /\.(?:[cm]?[jt]sx?|vue|svelte)$/.test(input.name) && !/(^|\/)(node_modules|dist|coverage|\.git|\.coverview)(\/|$)/.test(input.webkitRelativePath || input.name));
     try {
       if (inputs.length > 2000 || inputs.reduce((sum, input) => sum + input.size, 0) > 20 * 1024 * 1024) throw new Error('源码目录最多 2,000 个文件、20 MB，请选择更小的目录。');
       const contents = await Promise.all(inputs.filter(input => input.size <= 2 * 1024 * 1024).map(async input => ({ path: (input.webkitRelativePath || input.name).split('/').slice(1).join('/') || input.name, text: await input.text() })));
@@ -176,24 +195,32 @@ export default function App() {
     <aside className="sidebar">
       <a href="#" className="brand" aria-label="CoverView 首页"><span className="brand-mark"><Icon name="branch" size={23}/></span><span>CoverView<small>看清每一个测试缺口</small></span></a>
       <div className="workspace"><span className="workspace-icon"><Icon name="folder"/></span><span><small>当前项目</small><strong title={project}>{project}</strong></span><span className="mode-chip">{mode === 'live' ? '本地' : mode === 'import' ? '导入' : '示例'}</span></div>
-      <div className="side-label">工作台</div><button className="nav-item current" onClick={() => { setActiveTab('code'); setSearch(''); }}><Icon name="grid"/>覆盖总览<span>{report?.fileCount ?? '—'}</span></button>
+      <div className="side-label">工作台</div><nav className="view-nav" aria-label="分析视图">{Object.entries(views).map(([key, label]) => <button key={key} className={`nav-item ${view === key ? 'current' : ''}`} onClick={() => setView(key)}><Icon name={key === 'changes' ? 'branch' : key === 'execution' ? 'play' : key === 'scope' ? 'folder' : 'grid'}/>{label}</button>)}</nav>
       <div className="side-label file-label">项目文件 <span>{files.length}</span></div>
       <label className="search"><Icon name="search" size={16}/><input aria-label="搜索文件" placeholder="搜索文件…" value={search} onChange={e => setSearch(e.target.value)}/><kbd>⌕</kbd></label>
       <label className="check-row"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>仅看存在缺口的文件</label>
-      <div className="file-tree"><Tree node={treeOf(files)} selected={selected} onSelect={setSelected}/>{!files.length && <p className="small-empty">{report ? '没有匹配的文件' : '生成报告后显示文件'}</p>}</div>
+      <div className="file-tree"><Tree node={treeOf(files)} selected={selected} onSelect={chooseFile}/>{!files.length && <p className="small-empty">{report ? '没有匹配的文件' : '生成报告后显示文件'}</p>}</div>
       <div className="side-bottom"><p><span className="privacy-dot"/>报告与源码只在本地处理</p><button onClick={() => setOnboarding(true)}><Icon name="book" size={16}/>接入说明</button><button onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} aria-label="切换主题"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={16}/>{({ system: '跟随系统', light: '浅色模式', dark: '深色模式' })[theme]}</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><span className="breadcrumb">工作台 <span>/</span> <strong>覆盖总览</strong></span><div className="top-actions"><button className="button quiet" onClick={() => setOnboarding(true)}><Icon name="book" size={16}/>接入项目</button><button className="button" onClick={() => importRef.current.click()}><Icon name="upload" size={16}/>导入报告</button><button className="button primary" disabled={mode !== 'live' || (!backend?.runner.ready && !backend?.run?.running)} onClick={() => runTests(backend?.run?.running)}><Icon name={backend?.run?.running ? 'stop' : 'play'} size={16}/>{backend?.run?.running ? '停止测试' : '运行测试'}</button></div></header>
+      <header className="topbar"><span className="breadcrumb">工作台 <span>/</span> <strong>{views[view]}</strong></span><div className="top-actions"><button className="button quiet" onClick={() => setOnboarding(true)}><Icon name="book" size={16}/>接入项目</button><button className="button" onClick={() => importRef.current.click()}><Icon name="upload" size={16}/>导入报告</button><button className="button primary" disabled={mode !== 'live' || (!backend?.runner.ready && !backend?.run?.running)} onClick={() => runTests(backend?.run?.running)}><Icon name={backend?.run?.running ? 'stop' : 'play'} size={16}/>{backend?.run?.running ? '停止测试' : '运行测试'}</button></div></header>
       <div className="main-content">
-        <div className="page-heading"><div><div className="eyebrow">COVERAGE EXPLORER</div><h1>覆盖率，看得见。</h1><p>从项目概览到源码分支，找到下一处值得补测的地方。</p></div><div className="report-state"><span className={backend?.run?.running ? 'state-dot running' : 'state-dot'}/>{backend?.run?.running ? '测试执行中' : report ? '报告已就绪' : '等待覆盖率报告'}<small>{mode === 'live' ? '本地 Vitest · 自动刷新' : mode === 'import' ? '浏览器本地导入' : '真实 Vitest 示例报告'}</small></div></div>
+        <div className="page-heading"><div><div className="eyebrow">COVERAGE EXPLORER</div><h1>{view === 'overview' ? '覆盖率，看得见。' : views[view]}</h1><p>从统计范围到代码变更，让每一项覆盖率都有据可查。</p></div><div className="report-state"><span className={backend?.run?.running ? 'state-dot running' : 'state-dot'}/>{backend?.run?.running ? '测试执行中' : report ? '报告已就绪' : '等待覆盖率报告'}<small>{mode === 'live' ? '本地 Vitest · 自动刷新' : mode === 'import' ? '浏览器本地导入' : '真实 Vitest 示例报告'}</small></div></div>
         {mode === 'demo' && <div className="notice"><Icon name="code"/><span><strong>正在体验示例项目</strong> · 查看刻意保留的测试缺口。导入自己的报告，或在项目中启动 CLI，即可查看真实项目。</span><button onClick={() => setOnboarding(true)}>查看接入方式</button></div>}
         {mode === 'import' && <div className="notice"><Icon name="upload"/><span>报告已在浏览器本地解析。选择对应的项目源码目录，即可跳转查看原文。</span><button onClick={() => directoryRef.current.click()}>选择源码目录</button></div>}
         {error && <div role="alert" className="notice error"><span>{error}</span><button aria-label="关闭提示" onClick={() => setError('')}><Icon name="close" size={16}/></button></div>}
         {mode === 'live' && !backend?.runner.ready && <div className="notice warn"><span>{backend?.runner.reason}</span><button onClick={() => setOnboarding(true)}>接入说明</button></div>}
         {mode === 'live' && backend?.run && !backend.run.running && <div className={`notice ${backend.run.exitCode === 0 ? 'success' : 'warn'}`}><span>{backend.run.canceled ? '测试已停止。' : backend.run.exitCode === 0 ? '测试执行通过。' : '测试未通过。'}{stale ? ' 当前展示的是之前的报告，本次没有生成新报告。' : ' 本次覆盖率报告已更新。'}</span><button onClick={() => setShowLogs(!showLogs)}>查看日志</button></div>}
         {showLogs && <pre className="run-logs" aria-label="测试执行日志">{backend?.run?.logs || '还没有执行日志。'}</pre>}
-        <section className="metrics" aria-label="项目覆盖率">{Object.entries(names).map(([key, label]) => { const metric = report?.summary[key]; return <div className={`metric-card ${tone(metric)}`} key={key}><div className="metric-label">{label}覆盖率<Icon name={key === 'branches' ? 'branch' : 'code'} size={17}/></div><strong>{fmt(metric)}</strong><span>{metric ? `${metric.covered} / ${metric.total} 个${label === '代码行' ? '可执行行' : label}已覆盖` : '等待报告数据'}</span><div className="meter"><i style={{ width: `${metric?.pct || 0}%` }}/></div></div>; })}</section>
+        {analysisError && <div role="alert" className="notice warn"><span>{analysisError}；当前分析数据可能已过期。</span></div>}
+        {analysis?.provenance && report && <div className={`notice ${analysis.provenance.status === 'verified' ? 'success' : 'warn'}`}><span><strong>{({ verified: '报告与当前源码匹配', stale: '报告后源码已变化', unverified: '报告来源尚未核验', partial: '部分文件无法核验', missing: '尚无报告' })[analysis.provenance.status]}</strong> · 已核验 {analysis.provenance.verifiedFiles} 个文件。{analysis.provenance.status !== 'verified' && '请运行测试刷新；未经核验的变更不会进入覆盖率分母。'}</span></div>}
+        {view === 'scope' && <ScopePanel analysis={analysis} onSelect={chooseFile}/>}
+        {view === 'tables' && <TablesPanel analysis={analysis} report={report} onSelect={chooseFile}/>}
+        {view === 'changes' && <ChangesPanel analysis={analysis} mode={mode} onBase={changeBase} onSelect={chooseFile}/>}
+        {view === 'execution' && <ExecutionPanel analysis={analysis} run={backend?.run}/>}
+        {view === 'overview' && <>
+        <p className="analysis-note">{analysis?.scope ? `当前范围 ${analysis.scope.expected} 个文件，已采集 ${analysis.scope.measured} 个。下列百分比仅代表已采集项。` : '下列百分比仅代表报告内文件；项目全量统计范围尚未核验。'}</p>
+        <section className="metrics" aria-label="项目覆盖率">{Object.entries(names).map(([key, label]) => { const metric = analysis?.tables?.summary?.[key] || report?.summary[key]; return <div className={`metric-card ${tone(metric)}`} key={key}><div className="metric-label">{label}覆盖率<Icon name={key === 'branches' ? 'branch' : 'code'} size={17}/></div><strong>{fmt(metric)}</strong><span>{metric ? `${metric.covered} / ${metric.total} 个${label === '代码行' ? '可执行行' : label}已覆盖` : '等待报告数据'}</span><div className="meter"><i style={{ width: `${metric?.pct || 0}%` }}/></div></div>; })}</section>
         <div className="scope-line"><span><Icon name="folder" size={15}/>{report?.fileCount || 0} 个文件 <b>·</b> {report?.uncoveredFiles || 0} 个完全未覆盖 <b>·</b> {report?.issueCount || 0} 处待检查缺口</span><button onClick={exportGaps} disabled={!report}><Icon name="download" size={15}/>导出未覆盖清单</button></div>
         {report && file ? <section className="explorer">
           <div className="source-panel"><div className="file-heading"><span className="file-icon"><Icon name="file"/></span><div><h2>{file.path.split('/').at(-1)}</h2><span>{file.path}</span></div><span className={`file-score ${tone(file.metrics.lines)}`}>{fmt(file.metrics.lines)} 行覆盖</span></div>
@@ -205,12 +232,13 @@ export default function App() {
           </div>
           <aside className="gaps-panel"><div className="gaps-heading"><span className="gap-symbol"><Icon name="branch"/></span><div><h2>待补测位置</h2><p>点击定位到具体代码</p></div><span className="count-badge">{file.issues.length}</span></div><div className="gap-filters">{[['all', '全部'], ['branch', '分支'], ['function', '函数'], ['line', '行']].map(([key, label]) => <button className={gapFilter === key ? 'active' : ''} key={key} onClick={() => setGapFilter(key)}>{label}</button>)}</div><div className="gap-list">{issues.map((issue, i) => <button className={`gap-item ${focusLine === issue.line ? 'selected' : ''}`} onClick={() => jump(issue)} key={`${issue.kind}-${issue.line}-${i}`}><span className={`kind-tag ${issue.kind}`}>{kinds[issue.kind]}</span><span className="issue-line">L{issue.line}</span><strong>{issue.title}</strong><p>{issue.detail}</p><span className="locate-label">查看源码</span></button>)}{!issues.length && <div className="small-empty"><Icon name="check" size={24}/><p>当前分类没有未覆盖项</p></div>}</div><div className="gap-tip">先补关键分支与异常路径，再考虑提升整体覆盖率。</div></aside>
         </section> : <section className="empty-state report-empty"><Icon name="grid" size={40}/><h2>{mode === 'loading' ? '正在连接看板…' : report ? '统计范围内没有文件' : '从第一份覆盖率报告开始'}</h2><p>{report ? '检查 include 是否匹配实际源码；没有可执行项时显示 —，不会当作 100%。' : '已有报告可以直接导入；已接入 Vitest 的本地项目可以点击“运行测试”。'}</p><button className="button" onClick={() => importRef.current.click()}>导入 coverage-final.json</button></section>}
-        <footer className="bottom-note"><span>CoverView · 0.1.0</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
+        </>}
+        <footer className="bottom-note"><span>CoverView · 0.2.0</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
       </div>
     </main>
     <input type="file" accept=".json,application/json" ref={importRef} onChange={importReport} hidden aria-label="导入覆盖率 JSON"/>
     <input type="file" multiple webkitdirectory="" ref={directoryRef} onChange={importDirectory} hidden aria-label="选择源码目录"/>
     {toast && <div className="toast" role="status"><Icon name="check" size={16}/>{toast}</div>}
-    {onboarding && <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setOnboarding(false); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"><button className="modal-close" aria-label="关闭接入说明" onClick={() => setOnboarding(false)}><Icon name="close"/></button><div className="eyebrow">GET STARTED</div><h2 id="setup-title">把 CoverView 接入项目</h2><p>首版支持 Vitest 4 / 5。先安装交付的 npm tarball 与匹配版本的覆盖率采集包，再在项目目录启动 CLI。<a href="https://github.com/batype/coverview/releases/download/v0.1.0/batype-coverview-0.1.0.tgz">下载安装包</a>。</p><div className="setup-code"><code>npm install -D ./batype-coverview-0.1.0.tgz</code><button onClick={() => copy('npm install -D ./batype-coverview-0.1.0.tgz')}>复制</button></div><div className="setup-code"><code>npx coverview</code><button onClick={() => copy('npx coverview')}>复制</button></div><p>需要调整统计范围时运行 <code>npx coverview init</code>，编辑生成的 <code>coverview.config.json</code>。默认统计 src 中的源码，包括完全未被测试加载的文件。</p><div className="setup-code"><code>{`{\n  "include": ["src/**/*.{js,ts,jsx,tsx,vue,svelte}"],\n  "report": "coverage/coverage-final.json",\n  "port": 4318\n}`}</code></div><p>已有覆盖率报告可直接导入 JSON，并选择对应源码目录；报告和源码都不会上传。覆盖率反映执行路径，不能自动判断业务场景与断言是否完整。</p><button className="button primary" onClick={() => setOnboarding(false)}>开始查看</button></section></div>}
+    {onboarding && <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setOnboarding(false); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"><button className="modal-close" aria-label="关闭接入说明" onClick={() => setOnboarding(false)}><Icon name="close"/></button><div className="eyebrow">GET STARTED</div><h2 id="setup-title">把 CoverView 接入项目</h2><p>支持 Vitest 4 / 5。先安装交付的 npm tarball 与匹配版本的覆盖率采集包，再在项目目录启动 CLI。<a href="https://github.com/batype/coverview/releases/download/v0.2.0/batype-coverview-0.2.0.tgz">下载安装包</a>。</p><div className="setup-code"><code>npm install -D ./batype-coverview-0.2.0.tgz</code><button onClick={() => copy('npm install -D ./batype-coverview-0.2.0.tgz')}>复制</button></div><div className="setup-code"><code>npx coverview</code><button onClick={() => copy('npx coverview')}>复制</button></div><p>需要调整统计范围时运行 <code>npx coverview init</code>，编辑生成的 <code>coverview.config.json</code>。默认统计 src 中的源码，包括完全未被测试加载的文件。范围核验会列出未采集、完全未执行及排除文件；变更覆盖默认比较当前工作区与 HEAD，可用 --base 指定分支。</p><div className="setup-code"><code>{`{\n  "include": ["src/**/*.{js,ts,jsx,tsx,mjs,cjs,mts,cts,vue,svelte}"],\n  "exclude": [],\n  "baseRef": "HEAD",\n  "report": "coverage/coverage-final.json",\n  "port": 4318\n}`}</code></div><p>已有覆盖率报告可直接导入 JSON，并选择对应源码目录；报告和源码都不会上传。覆盖率反映执行路径，不能自动判断业务场景与断言是否完整。</p><button className="button primary" onClick={() => setOnboarding(false)}>开始查看</button></section></div>}
   </div>;
 }

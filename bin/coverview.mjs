@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+import { resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { startCoverView } from '../src/node/server.mjs';
+const help = `CoverView · 测试覆盖率与源码缺口看板
+
+用法：coverview [--root <项目目录>] [--port <端口>] [--report <报告路径>]
+      coverview init [--root <项目目录>]
+
+默认报告：coverage/coverage-final.json；默认端口：4318。
+首版自动运行支持 Vitest 4 / 5 + 同版本的 @vitest/coverage-v8。
+看板同时支持已有 Istanbul JSON；不要使用 json-summary。
+报告和源码只在本机处理。按 Ctrl+C 停止服务。`;
+try {
+  const args = process.argv.slice(2), options = {};
+  if (args.includes('--help') || args.includes('-h')) { console.log(help); process.exit(0); }
+  if (args.includes('--version')) { console.log('0.1.0'); process.exit(0); }
+  const init = args[0] === 'init';
+  if (init) args.shift();
+  for (let i = 0; i < args.length; i += 2) {
+    const name = { '--root': 'root', '--port': 'port', '--report': 'report' }[args[i]];
+    if (!name || !args[i + 1]) throw new Error(`未知或缺少参数：${args[i]}。使用 --help 查看用法。`);
+    options[name] = name === 'port' ? Number(args[i + 1]) : args[i + 1];
+  }
+  if (init) {
+    const file = resolve(options.root ?? process.cwd(), 'coverview.config.json');
+    await writeFile(file, JSON.stringify({ include: ['src/**/*.{js,ts,jsx,tsx,vue,svelte}'], report: 'coverage/coverage-final.json', port: 4318 }, null, 2) + '\n', { flag: 'wx' });
+    console.log(`已创建 ${file}，未修改你的测试配置。\n运行 coverview 启动看板。`);
+  } else {
+    const app = await startCoverView(options);
+    console.log(`\nCoverView  http://localhost:${new URL(app.url).port}\n项目：${app.config.root}\n报告：${app.config.report}\n按 Ctrl+C 停止。\n`);
+    let closing = false;
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { if (!closing) { closing = true; await app.close(); process.exit(0); } });
+  }
+} catch (error) { console.error(`CoverView: ${error.code === 'EEXIST' ? '配置文件已存在，未覆盖。' : error.message}`); process.exitCode = 1; }

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.coverview/
+*.tgz
+.env
+.env.*
+.npmrc
+.DS_Store
+public/demo.json
+*-preview.jpg

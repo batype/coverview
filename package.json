@@ -1,0 +1,83 @@
+{
+  "name": "@batype/coverview",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Local-first coverage explorer with a Vitest runner and source-level gap navigation.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "coverview": "bin/coverview.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/core/coverage.mjs"
+    },
+    "./vitest": {
+      "types": "./src/vitest.d.ts",
+      "import": "./src/vitest.mjs"
+    },
+    "./server": {
+      "types": "./src/node/server.d.ts",
+      "import": "./src/node/server.mjs"
+    }
+  },
+  "files": [
+    "bin",
+    "src/core",
+    "src/node",
+    "src/vitest.mjs",
+    "src/vitest.d.ts",
+    "dist",
+    "index.d.ts",
+    "examples/vitest-project/src",
+    "examples/vitest-project/tests",
+    "examples/vitest-project/package.json",
+    "examples/vitest-project/vitest.config.ts"
+  ],
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "demo:data": "node scripts/demo-data.mjs",
+    "demo": "node bin/coverview.mjs --root examples/vitest-project --port 4318",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "prepack": "npm run check && npm run demo:data && npm run build"
+  },
+  "peerDependencies": {
+    "@vitest/coverage-v8": ">=4 <6",
+    "vitest": ">=4 <6"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    },
+    "@vitest/coverage-v8": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/batype/coverview.git"
+  },
+  "homepage": "https://batype.github.io/coverview/",
+  "bugs": {
+    "url": "https://github.com/batype/coverview/issues"
+  }
+}

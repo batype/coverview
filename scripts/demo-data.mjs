@@ -1,0 +1,18 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from '../src/node/config.mjs';
+import { readCoverage, readSource } from '../src/node/report.mjs';
+import { makeRunner } from '../src/node/runner.mjs';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const config = await loadConfig({ root: resolve(root, 'examples/vitest-project') });
+const runner = makeRunner(config);
+runner.start();
+while (runner.run.running) await pause(60);
+if (runner.run.exitCode !== 0) throw new Error(runner.run.logs);
+const data = await readCoverage(config), sources = {};
+for (const file of data.report.files) sources[file.id] = await readSource(config, data.sources, file.id);
+await mkdir(resolve(root, 'public'), { recursive: true });
+await writeFile(resolve(root, 'public/demo.json'), JSON.stringify({ report: data.report, sources }, null, 2));
+console.log(`Generated real Vitest demo: ${data.report.fileCount} files, ${data.report.issueCount} uncovered locations.`);

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { stat, readFile, rm, realpath, mkdir } from 'node:fs/promises';
+import { readFileSync, constants } from 'node:fs';
+import { stat, readFile, rm, realpath, mkdir, mkdtemp, copyFile, rename } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { inside } from './config.mjs';
 import { inventory, snapshot, settingsHash } from './scope.mjs';
@@ -36,7 +36,7 @@ export function makeRunner(config) {
     const current = run;
     const append = value => { current.logs = (current.logs + String(value)).slice(-100000); };
     (async () => {
-      let resultFile;
+      let resultFile, temporaryCoverage;
       try {
         let ancestor = dirname(config.report), actual;
         while (!actual) {
@@ -51,7 +51,9 @@ export function makeRunner(config) {
         resultFile = resolve(dir, `tests-${current.id}.json`);
         const before = await snapshot(config, (await inventory(config)).expected);
         const oldStat = await stat(config.report).catch(() => null);
-        const args = [runner.entry, 'run', '--coverage.enabled', '--coverage.provider=v8', '--coverage.reporter=json', `--coverage.reportsDirectory=${dirname(config.report)}`, '--coverage.reportOnFailure', '--reporter=default', '--reporter=json', `--outputFile.json=${resultFile}`, '--no-color'];
+        // Sonar can place LCOV alongside other files. Vitest cleans its output directory.
+        if (config.sonar?.lcovConfigured) temporaryCoverage = await mkdtemp(resolve(dir, 'coverage-'));
+        const args = [runner.entry, 'run', '--coverage.enabled', '--coverage.provider=v8', '--coverage.reporter=json', `--coverage.reportsDirectory=${temporaryCoverage ?? dirname(config.report)}`, '--coverage.reportOnFailure', '--reporter=default', '--reporter=json', `--outputFile.json=${resultFile}`, '--no-color'];
         for (const pattern of config.include) args.push(`--coverage.include=${pattern}`);
         for (const pattern of config.exclude) args.push(`--coverage.exclude=${pattern}`);
         if (!current.canceled) {
@@ -65,6 +67,16 @@ export function makeRunner(config) {
             if ((await stat(resultFile)).size > 16 * 1024 * 1024) throw new Error('测试结果超过 16 MB。');
             current.execution = normalizeExecution(JSON.parse(await readFile(resultFile, 'utf8')), config.root);
           } catch (error) { append(`\n测试概况未生成：${error.message}\n`); }
+          if (temporaryCoverage && !current.canceled) {
+            const generated = resolve(temporaryCoverage, 'coverage-final.json');
+            const incoming = await readCoverage({ ...config, report: generated });
+            if (incoming.report) {
+              const staged = `${config.report}.${current.id}.tmp`;
+              await copyFile(generated, staged, constants.COPYFILE_EXCL);
+              try { await rename(staged, config.report); }
+              finally { await rm(staged, { force: true }).catch(() => {}); }
+            }
+          }
           const data = await readCoverage(config), afterStat = await stat(config.report).catch(() => null);
           current.reportGenerated = Boolean(!current.canceled && data.report && afterStat && afterStat.mtimeMs >= Date.parse(current.startedAt) && (!oldStat || oldStat.mtimeMs !== afterStat.mtimeMs || oldStat.size !== afterStat.size));
           if (current.reportGenerated) {
@@ -78,6 +90,7 @@ export function makeRunner(config) {
         current.finishedAt = new Date().toISOString();
         try { await saveMetadata(config, 'run.json', { ...current, running: false }); } catch (error) { append(`\n无法保存执行记录：${error.message}\n`); }
         if (resultFile) await rm(resultFile, { force: true }).catch(() => {});
+        if (temporaryCoverage) await rm(temporaryCoverage, { recursive: true, force: true }).catch(() => {});
         child = null; current.running = false;
       }
     })();

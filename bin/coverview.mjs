@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { stat, writeFile } from 'node:fs/promises';
 import { detectVitest } from '../src/node/runner.mjs';
+import { sonarFilename } from '../src/node/sonar.mjs';
 import { startCoverView } from '../src/node/server.mjs';
 
 async function printReportHint(config) {
@@ -17,6 +18,7 @@ async function printReportHint(config) {
   }
 
   console.warn('未找到覆盖率报告。请先生成报告，看板会自动更新。');
+  if (config.sonar?.lcovConfigured) console.warn('Sonar 使用 LCOV。请同时生成上方路径的完整 Istanbul JSON，供 CoverView 读取。');
   const runner = detectVitest(config);
   if (runner.ready) {
     console.warn('打开上方地址，点击「运行测试」生成报告。');
@@ -38,7 +40,7 @@ const help = `CoverView · 测试覆盖率与源码缺口看板
 try {
   const args = process.argv.slice(2), options = {};
   if (args.includes('--help') || args.includes('-h')) { console.log(help); process.exit(0); }
-  if (args.includes('--version')) { console.log('0.2.1'); process.exit(0); }
+  if (args.includes('--version')) { console.log('0.2.2'); process.exit(0); }
   const init = args[0] === 'init';
   if (init) args.shift();
   for (let i = 0; i < args.length; i += 2) {
@@ -55,6 +57,11 @@ try {
     console.log(`\nCoverView  http://localhost:${new URL(app.url).port}\n项目：${app.config.root}\n报告：${app.config.report}\n按 Ctrl+C 停止。\n`);
     let closing = false;
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { if (!closing) { closing = true; await app.close(); process.exit(0); } });
+    if (app.config.sonar) {
+      const { applied, warnings } = app.config.sonar;
+      console.log(`检测到 ${sonarFilename}${applied.length ? `，已采用：${applied.join('、')}` : '，当前采用 CoverView 配置或默认值'}。`);
+      for (const warning of warnings) console.warn(warning);
+    }
     await printReportHint(app.config);
   }
 } catch (error) { console.error(`CoverView: ${error.code === 'EEXIST' ? '配置文件已存在，未覆盖。' : error.message}`); process.exitCode = 1; }

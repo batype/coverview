@@ -1,6 +1,6 @@
 import React from 'react';
 
-const release = 'https://github.com/batype/coverview/releases/download/v0.2.1/batype-coverview-0.2.1.tgz';
+const release = 'https://github.com/batype/coverview/releases/download/v0.2.2/batype-coverview-0.2.2.tgz';
 const manualCoverage = 'npx vitest run --coverage.enabled --coverage.reporter=json --coverage.reportsDirectory=coverage';
 
 function Command({ children, label, onCopy }) {
@@ -22,9 +22,9 @@ export function SetupGuide({ onCopy, onClose }) {
         <h3>在本地看板运行测试</h3>
         <ol>
           <li>进入实际运行测试的项目或子项目目录，使用 Node.js 22.12+ 和 Vitest 4 / 5。覆盖率插件 <code>@vitest/coverage-v8</code> 要与 Vitest 完全同版本。</li>
-          <li><a href={release}>下载 v0.2.1 安装包</a>，放到项目目录后安装并启动。</li>
+          <li><a href={release}>下载 v0.2.2 安装包</a>，放到项目目录后安装并启动。</li>
         </ol>
-        <Command label="复制安装和启动命令" onCopy={onCopy}>{'npm install -D ./batype-coverview-0.2.1.tgz\nnpx coverview'}</Command>
+        <Command label="复制安装和启动命令" onCopy={onCopy}>{'npm install -D ./batype-coverview-0.2.2.tgz\nnpx coverview'}</Command>
         <p>打开终端打印的本地地址，点击「运行测试」。首次没有报告时，终端会提示如何生成。默认文件是 <code>coverage/coverage-final.json</code>，生成后看板自动刷新。</p>
       </section>
 
@@ -53,6 +53,13 @@ export function SetupGuide({ onCopy, onClose }) {
           <dt>报告有了，但源码或执行概况缺失</dt>
           <dd>在「统计范围核验」检查源码范围。要记录用例结果并核验当前源码，从本地看板运行一次测试。</dd>
         </dl>
+      </section>
+
+      <section>
+        <h3>已有 SonarQube 配置</h3>
+        <p>项目根目录有 <code>sonar-project.properties</code> 时，CoverView 会读取 <code>sonar.sources</code>、<code>sonar.exclusions</code> 和 <code>sonar.coverage.exclusions</code>，并根据 LCOV 路径查找同目录的 <code>coverage-final.json</code>。</p>
+        <p>CoverView 的显式配置优先。LCOV 可继续供 SonarQube 使用，请同时输出完整的 JSON 供看板定位源码缺口。</p>
+        <a href="https://github.com/batype/coverview#复用-sonar-配置">配置优先级和完整示例</a>
       </section>
 
       <section>

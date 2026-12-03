@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- 识别 `sonar-project.properties` 的源码范围、排除规则和 LCOV 路径，保留 CoverView 显式配置的优先级。
+- 自动查找 LCOV 同目录的完整 JSON，在看板中运行测试时保留既有 LCOV 文件。
+
 ## 0.2.1
 
 - CLI 启动时提示缺少覆盖率报告，显示配置的路径和生成方式。

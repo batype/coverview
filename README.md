@@ -38,16 +38,16 @@
    ```
 
    例如，若已安装的 Vitest 是 `4.1.12`，安装 `npm install -D @vitest/coverage-v8@4.1.12`。已有可用的测试配置和测试用例时，可以直接沿用。
-3. 下载 [v0.2.1 安装包](https://github.com/batype/coverview/releases/download/v0.2.1/batype-coverview-0.2.1.tgz)，把文件放在当前项目目录，然后运行：
+3. 下载 [v0.2.2 安装包](https://github.com/batype/coverview/releases/download/v0.2.2/batype-coverview-0.2.2.tgz)，把文件放在当前项目目录，然后运行：
 
    ```sh
-   npm install -D ./batype-coverview-0.2.1.tgz
+   npm install -D ./batype-coverview-0.2.2.tgz
    npx coverview
    ```
 
-4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.1 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
+4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.2 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
 
-CLI 使用当前项目的 Vitest 配置运行测试，并指定 V8 覆盖率采集、文件范围、报告目录和 JSON 输出。测试结果另行保存在 `.coverview/`，常用的本地产物可以加到 `.gitignore`。报告目录应专用于覆盖率产物，因为 Vitest 默认会在执行前清理该目录。 [Vitest 覆盖率配置](https://vitest.dev/config/coverage.html#coverage-reportsdirectory)
+CLI 使用当前项目的 Vitest 配置运行测试，并指定 V8 覆盖率采集、文件范围、报告目录和 JSON 输出。测试结果另行保存在 `.coverview/`，常用的本地产物可以加到 `.gitignore`。普通自动采集和手动运行 Vitest 时，请用独立的覆盖率目录存放报告。Vitest 默认会在执行前清理输出目录。 [Vitest 覆盖率配置](https://vitest.dev/config/coverage.html#coverage-reportsdirectory)
 
 ### 手动生成或读取报告
 
@@ -73,6 +73,34 @@ Jest 等工具已经生成兼容的逐文件 Istanbul JSON 时，可以用同样
 | 明明已经生成了 JSON，仍在等待 | 核对终端显示的项目和报告路径。目录不一致时使用 `--root`、`--report` 或更新 `coverview.config.json` 中的 `report`。 |
 | 报告已就绪，文件列表却为空或部分缺失 | 到「统计范围核验」对照 `include` / `exclude` 和报告条目。由 CI 生成的报告若记录了另一台机器的绝对路径，可先用网页导入并选择对应版本的源码目录。 |
 | 「测试执行概况」为空，或变更报告来源未核验 | 在本地看板运行一次测试，以记录用例结果并关联当前源码。单独的覆盖率 JSON 只有代码命中数据。 |
+
+### 复用 Sonar 配置
+
+CoverView 启动时会检查所选项目根目录下的 `sonar-project.properties`。终端和本地看板会列出实际采用的配置项。一个典型的 JS / TS 项目配置如下。
+
+```properties
+sonar.sources=src,lib
+sonar.exclusions=**/generated/**
+sonar.coverage.exclusions=**/*.stories.tsx
+sonar.javascript.lcov.reportPaths=artifacts/coverage/lcov.info
+```
+
+| Sonar 配置项 | CoverView 的处理方式 |
+| --- | --- |
+| `sonar.sources` | 将逗号分隔的项目内目录或文件转换成 `include`。目录会包含其子目录。 |
+| `sonar.exclusions`、`sonar.coverage.exclusions` | 合并为覆盖率排除规则，再与 CoverView 内置默认排除规则合并。 |
+| `sonar.javascript.lcov.reportPaths` | 若能确定唯一的项目内报告目录，就读取该目录的 `coverage-final.json`。也识别旧版 `sonar.typescript.lcov.reportPaths`。 |
+
+各字段的优先级为 **CLI / Node API 显式选项 → `coverview.config.json` → Sonar 配置 → 默认值**。如果此前运行过 `npx coverview init`，已生成的 `include`、`exclude` 和 `report` 也属于显式配置。删除希望由 Sonar 提供的对应字段后重启 CLI，即可看到哪些值已继承。
+
+LCOV 由 SonarQube 使用，CoverView 读取拥有源码位置的完整 Istanbul JSON。可通过同一次 Vitest 运行输出两种格式，目录按照 Sonar 中的实际位置填写。 [SonarQube 的 JS/TS 覆盖率参数](https://docs.sonarsource.com/sonarqube-server/2026.1/analyzing-source-code/test-coverage/test-coverage-parameters#javascript-typescript)
+
+```sh
+npx vitest run --coverage.enabled --coverage.reporter=lcov --coverage.reporter=json --coverage.reportsDirectory=artifacts/coverage
+npx coverview
+```
+
+在配置了 LCOV 路径的项目中，从 CoverView 看板运行测试会更新完整 JSON，并保留原有的 LCOV 文件。报告分布在多个目录、目录含通配符或路径越出项目时，看板会提示用 `--report` 选择完整 JSON。高级范围条件如 `sonar.inclusions` 和 `sonar.tests`、扫描器参数以及 SonarQube 服务端配置，需要在 CoverView 手动对应。浏览器导入仍使用现成的 JSON。
 
 ### 配置统计范围
 

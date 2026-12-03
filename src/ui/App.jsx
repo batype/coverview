@@ -210,6 +210,14 @@ export default function App() {
         {mode === 'demo' && <div className="notice"><Icon name="code"/><span><strong>正在体验示例项目</strong> · 查看刻意保留的测试缺口。导入自己的报告，或在项目中启动 CLI，即可查看真实项目。</span><button onClick={() => setOnboarding(true)}>查看接入方式</button></div>}
         {mode === 'import' && <div className="notice"><Icon name="upload"/><span>报告已在浏览器本地解析。选择对应的项目源码目录，即可跳转查看原文。</span><button onClick={() => directoryRef.current.click()}>选择源码目录</button></div>}
         {error && <div role="alert" className="notice error"><span>{error}</span><button aria-label="关闭提示" onClick={() => setError('')}><Icon name="close" size={16}/></button></div>}
+        {mode === 'live' && backend?.sonar && <div className={`notice ${backend.sonar.warnings.length ? 'warn' : ''}`}>
+          <Icon name="folder"/>
+          <div><strong>检测到 sonar-project.properties</strong>{backend.sonar.applied.length ? ` · 已采用 ${backend.sonar.applied.join('、')}` : ' · 当前采用 CoverView 配置或默认值'}
+            {backend.sonar.reportFromSonar && <> · JSON 报告 <code>{backend.report.path}</code></>}
+            {backend.sonar.lcovConfigured && backend.report.status === 'missing' && <div>请生成完整的 Istanbul JSON。LCOV 可继续供 SonarQube 使用。</div>}
+            {backend.sonar.warnings.map(warning => <div key={warning}>{warning}</div>)}
+          </div>
+        </div>}
         {mode === 'live' && !backend?.runner.ready && <div className="notice warn"><span>{backend?.runner.reason}</span><button onClick={() => setOnboarding(true)}>接入说明</button></div>}
         {mode === 'live' && backend?.run && !backend.run.running && <div className={`notice ${backend.run.exitCode === 0 ? 'success' : 'warn'}`}><span>{backend.run.canceled ? '测试已停止。' : backend.run.exitCode === 0 ? '测试执行通过。' : '测试未通过。'}{stale ? ' 当前展示的是之前的报告，本次没有生成新报告。' : ' 本次覆盖率报告已更新。'}</span><button onClick={() => setShowLogs(!showLogs)}>查看日志</button></div>}
         {showLogs && <pre className="run-logs" aria-label="测试执行日志">{backend?.run?.logs || '还没有执行日志。'}</pre>}
@@ -234,7 +242,7 @@ export default function App() {
           <aside className="gaps-panel"><div className="gaps-heading"><span className="gap-symbol"><Icon name="branch"/></span><div><h2>待补测位置</h2><p>点击定位到具体代码</p></div><span className="count-badge">{file.issues.length}</span></div><div className="gap-filters">{[['all', '全部'], ['branch', '分支'], ['function', '函数'], ['line', '行']].map(([key, label]) => <button className={gapFilter === key ? 'active' : ''} key={key} onClick={() => setGapFilter(key)}>{label}</button>)}</div><div className="gap-list">{issues.map((issue, i) => <button className={`gap-item ${focusLine === issue.line ? 'selected' : ''}`} onClick={() => jump(issue)} key={`${issue.kind}-${issue.line}-${i}`}><span className={`kind-tag ${issue.kind}`}>{kinds[issue.kind]}</span><span className="issue-line">L{issue.line}</span><strong>{issue.title}</strong><p>{issue.detail}</p><span className="locate-label">查看源码</span></button>)}{!issues.length && <div className="small-empty"><Icon name="check" size={24}/><p>当前分类没有未覆盖项</p></div>}</div><div className="gap-tip">先补关键分支与异常路径，再考虑提升整体覆盖率。</div></aside>
         </section> : <section className="empty-state report-empty"><Icon name="grid" size={40}/><h2>{mode === 'loading' ? '正在连接看板…' : report ? '统计范围内没有文件' : '从第一份覆盖率报告开始'}</h2><p>{report ? '检查 include 是否匹配实际源码；没有可执行项时显示 —，不会当作 100%。' : '已有报告可以直接导入；已接入 Vitest 的本地项目可以点击“运行测试”。'}</p><div className="report-empty-actions"><button className="button" onClick={() => importRef.current.click()}>导入 coverage-final.json</button>{!report && <button className="button" onClick={() => setOnboarding(true)}>如何生成报告</button>}</div></section>}
         </>}
-        <footer className="bottom-note"><span>CoverView · 0.2.1</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
+        <footer className="bottom-note"><span>CoverView · 0.2.2</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
       </div>
     </main>
     <input type="file" accept=".json,application/json" ref={importRef} onChange={importReport} hidden aria-label="导入覆盖率 JSON"/>

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { resolve, extname } from 'node:path';
+import { resolve, extname, relative } from 'node:path';
 import { loadConfig, inside } from './config.mjs';
 import { readCoverage, readSource } from './report.mjs';
 import { analyzeProject } from './analysis.mjs';
@@ -56,7 +56,7 @@ export async function startCoverView(options = {}) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '不支持的请求方法。' });
       if (url.pathname === '/api/state') {
         const data = await coverage();
-        return json(res, 200, { mode: 'local', project: config.name, include: config.include, exclude: config.exclude, baseRef: config.baseRef, token, runner: runner.runner, run: runner.run, report: { status: data.status, signature: data.signature, generatedAt: data.generatedAt, ignored: data.ignored, error: reportError } });
+        return json(res, 200, { mode: 'local', project: config.name, include: config.include, exclude: config.exclude, baseRef: config.baseRef, sonar: config.sonar, token, runner: runner.runner, run: runner.run, report: { path: relative(config.root, config.report), status: data.status, signature: data.signature, generatedAt: data.generatedAt, ignored: data.ignored, error: reportError } });
       }
       if (url.pathname === '/api/analysis') return json(res, 200, await analysis());
       if (url.pathname === '/api/report') { const data = await coverage(); return json(res, 200, { report: data.report, error: reportError }); }

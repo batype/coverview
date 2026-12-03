@@ -39,7 +39,10 @@ export function normalizeReport(raw, options = {}) {
       if (previous !== undefined && (previous === 0) !== (hits === 0)) mixed.add(line);
       lineHits.set(line, Math.max(previous ?? 0, hits));
     }
-    for (const [line, hits] of lineHits) if (!hits) issues.push({ kind: 'line', line, title: `第 ${line} 行未执行`, detail: '该可执行行没有被本次测试触达。' });
+    for (const [line, hits] of lineHits) {
+      if (!hits) issues.push({ kind: 'line', line, title: `第 ${line} 行未执行`, detail: '该可执行行没有被本次测试触达。' });
+      else if (mixed.has(line)) issues.push({ kind: 'line', line, title: `第 ${line} 行仍有未执行语句`, detail: '这行已有语句被执行，但仍包含未覆盖语句；行覆盖率不能代替语句覆盖率。' });
+    }
     for (const [id, hits] of Object.entries(data.f)) {
       const fn = data.fnMap[id];
       if (!count(hits) || !location(fn?.loc)) throw new Error(`函数数据无效：${path}`);

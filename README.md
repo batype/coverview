@@ -19,7 +19,7 @@
 
 要求 Node.js 22.12+。自动运行模式支持 Vitest 4 / 5，并要求 `vitest` 与 `@vitest/coverage-v8` 版本完全一致。Vitest 5 的 Node 要求也适用。
 
-当前以可安装的 Release tarball 提供；在完成 npm 正式发布之前，请使用交付的 tgz，避免安装一个尚未公开的包名。
+当前以可安装的 [Release tarball](https://github.com/batype/coverview/releases/download/v0.1.0/batype-coverview-0.1.0.tgz) 提供；在完成 npm 正式发布之前，请使用交付的 tgz，避免安装一个尚未公开的包名。
 
 ```sh
 npm install -D ./batype-coverview-0.1.0.tgz

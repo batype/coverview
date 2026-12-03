@@ -12,6 +12,7 @@ test('multiple statements on one line count as one line and retain a partial mar
   const file = entry('/project/a.ts', [0, 3]); file.statementMap[1] = loc(1);
   const report = normalizeReport({ file });
   assert.equal(report.summary.lines.pct, 100); assert.equal(report.summary.statements.pct, 50); assert.equal(report.files[0].lines[0].state, 'partial');
+  assert.match(report.files[0].issues[0].title, /未执行语句/);
 });
 test('uncovered conditional paths remain visible even when line coverage is complete', () => {
   const file = entry('/project/a.ts', [2]); file.branchMap[0] = { type: 'if', loc: loc(1), locations: [loc(1), loc(1)] }; file.b[0] = [2, 0];

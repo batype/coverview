@@ -1,6 +1,6 @@
 {
   "name": "@batype/coverview",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Local-first coverage explorer with a Vitest runner and source-level gap navigation.",
   "license": "MIT",

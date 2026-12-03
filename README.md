@@ -23,16 +23,18 @@
 
 要求 Node.js 22.12+。自动运行模式支持 Vitest 4 / 5，并要求 `vitest` 与 `@vitest/coverage-v8` 版本完全一致。Vitest 5 的 Node 要求也适用。
 
-当前以可安装的 [Release tarball](https://github.com/batype/coverview/releases/download/v0.2.0/batype-coverview-0.2.0.tgz) 提供；在完成 npm 正式发布之前，请使用交付的 tgz，避免安装一个尚未公开的包名。
+当前以可安装的 [Release tarball](https://github.com/batype/coverview/releases/download/v0.2.1/batype-coverview-0.2.1.tgz) 提供；在完成 npm 正式发布之前，请使用交付的 tgz，避免安装一个尚未公开的包名。
 
 ```sh
-npm install -D ./batype-coverview-0.2.0.tgz
+npm install -D ./batype-coverview-0.2.1.tgz
 npx coverview
 ```
 
 缺少测试框架的项目先安装 Vitest 与同版本的覆盖率包。已有 Vitest 时只需安装相同版本的 `@vitest/coverage-v8`，不必升级整个项目。
 
 打开 CLI 打印的 localhost 地址，点击“运行测试”。CLI 使用项目自己的 Vitest 和配置，不会改写业务源码或测试配置；运行时指定覆盖率 JSON 与测试结果 JSON reporter、V8 provider、include / exclude 范围和报告目录。
+
+启动时，终端会显示报告路径。文件缺失时会提示如何生成报告。通过看板生成后，报告会自动刷新。
 
 ### 配置统计范围
 

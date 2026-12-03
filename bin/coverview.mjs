@@ -1,7 +1,31 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
-import { writeFile } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
+import { detectVitest } from '../src/node/runner.mjs';
 import { startCoverView } from '../src/node/server.mjs';
+
+async function printReportHint(config) {
+  try {
+    const info = await stat(config.report);
+    if (!info.isFile()) console.warn('覆盖率报告路径需要指向 JSON 文件。请检查上方路径。');
+    return;
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.warn(`无法检查覆盖率报告：${error.message}`);
+      return;
+    }
+  }
+
+  console.warn('未找到覆盖率报告。请先生成报告，看板会自动更新。');
+  const runner = detectVitest(config);
+  if (runner.ready) {
+    console.warn('打开上方地址，点击「运行测试」生成报告。');
+  } else {
+    console.warn(runner.reason);
+    console.warn('也可用项目的测试工具生成完整 Istanbul JSON 报告。若输出路径不同，可用 --report 指定文件，或在看板中导入。');
+  }
+}
+
 const help = `CoverView · 测试覆盖率与源码缺口看板
 
 用法：coverview [--root <项目目录>] [--port <端口>] [--report <报告路径>] [--base <Git基准>]
@@ -14,7 +38,7 @@ const help = `CoverView · 测试覆盖率与源码缺口看板
 try {
   const args = process.argv.slice(2), options = {};
   if (args.includes('--help') || args.includes('-h')) { console.log(help); process.exit(0); }
-  if (args.includes('--version')) { console.log('0.2.0'); process.exit(0); }
+  if (args.includes('--version')) { console.log('0.2.1'); process.exit(0); }
   const init = args[0] === 'init';
   if (init) args.shift();
   for (let i = 0; i < args.length; i += 2) {
@@ -31,5 +55,6 @@ try {
     console.log(`\nCoverView  http://localhost:${new URL(app.url).port}\n项目：${app.config.root}\n报告：${app.config.report}\n按 Ctrl+C 停止。\n`);
     let closing = false;
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { if (!closing) { closing = true; await app.close(); process.exit(0); } });
+    await printReportHint(app.config);
   }
 } catch (error) { console.error(`CoverView: ${error.code === 'EEXIST' ? '配置文件已存在，未覆盖。' : error.message}`); process.exitCode = 1; }

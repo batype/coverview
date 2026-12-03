@@ -21,20 +21,58 @@
 
 ## 接入已有项目
 
-要求 Node.js 22.12+。自动运行模式支持 Vitest 4 / 5，并要求 `vitest` 与 `@vitest/coverage-v8` 版本完全一致。Vitest 5 的 Node 要求也适用。
+| 你的情况 | 接入方式 |
+| --- | --- |
+| 希望在看板点击按钮运行 Vitest，并查看变更覆盖和测试执行概况 | 跟下面的步骤安装并启动 CLI。 |
+| 已有自己的测试或 CI 命令，希望在本地看板读报告 | 生成完整的 Istanbul JSON，然后用 `--report` 指向输出文件。 |
+| 手上已经有 JSON，只想查看覆盖率 | 打开[在线查看器](https://batype.github.io/coverview/)，点击「导入报告」，无需安装 CLI。 |
 
-当前以可安装的 [Release tarball](https://github.com/batype/coverview/releases/download/v0.2.1/batype-coverview-0.2.1.tgz) 提供；在完成 npm 正式发布之前，请使用交付的 tgz，避免安装一个尚未公开的包名。
+### 在看板里运行测试
+
+1. 进入拥有 Vitest 配置和测试脚本的项目目录。工作区包含多个子项目时，可先进入实际运行测试的子项目，例如 `cd packages/web`。
+2. 确认当前项目的 Node、Vitest 和覆盖率插件版本。CLI 要求 Node.js 22.12+。自动运行支持 Vitest 4 / 5，`@vitest/coverage-v8` 需要和实际安装的 `vitest` **完全同版本**，并遵守该 Vitest 版本的 Node.js 要求。
+
+   ```sh
+   node --version
+   npm ls vitest @vitest/coverage-v8
+   ```
+
+   例如，若已安装的 Vitest 是 `4.1.12`，安装 `npm install -D @vitest/coverage-v8@4.1.12`。已有可用的测试配置和测试用例时，可以直接沿用。
+3. 下载 [v0.2.1 安装包](https://github.com/batype/coverview/releases/download/v0.2.1/batype-coverview-0.2.1.tgz)，把文件放在当前项目目录，然后运行：
+
+   ```sh
+   npm install -D ./batype-coverview-0.2.1.tgz
+   npx coverview
+   ```
+
+4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.1 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
+
+CLI 使用当前项目的 Vitest 配置运行测试，并指定 V8 覆盖率采集、文件范围、报告目录和 JSON 输出。测试结果另行保存在 `.coverview/`，常用的本地产物可以加到 `.gitignore`。报告目录应专用于覆盖率产物，因为 Vitest 默认会在执行前清理该目录。 [Vitest 覆盖率配置](https://vitest.dev/config/coverage.html#coverage-reportsdirectory)
+
+### 手动生成或读取报告
+
+若希望沿用现有测试流程，可以明确开启覆盖率并输出逐文件 JSON。下面的 Vitest 命令会将 `coverage-final.json` 写入项目的 `coverage/`：
 
 ```sh
-npm install -D ./batype-coverview-0.2.1.tgz
-npx coverview
+npx vitest run --coverage.enabled --coverage.reporter=json --coverage.reportsDirectory=coverage
+npx coverview --report coverage/coverage-final.json
 ```
 
-缺少测试框架的项目先安装 Vitest 与同版本的覆盖率包。已有 Vitest 时只需安装相同版本的 `@vitest/coverage-v8`，不必升级整个项目。
+已经有报告时，直接执行第二行，把路径换成实际输出文件，例如 `npx coverview --report artifacts/coverage/coverage-final.json`。`--report` 相对项目根目录（`--root`）解析，也接受该目录内的绝对文件路径。手动读取支持自定义 `.json` 文件名。使用看板自动采集时，文件名需为 `coverage-final.json`。
 
-打开 CLI 打印的 localhost 地址，点击“运行测试”。CLI 使用项目自己的 Vitest 和配置，不会改写业务源码或测试配置；运行时指定覆盖率 JSON 与测试结果 JSON reporter、V8 provider、include / exclude 范围和报告目录。
+Jest 等工具已经生成兼容的逐文件 Istanbul JSON 时，可以用同样方式读取或在浏览器导入。HTML、LCOV、`coverage-summary.json` 和 Vitest 的测试执行 JSON 各有不同用途，源码缺口视图需要带语句、函数和分支位置的完整覆盖率 JSON。
 
-启动时，终端会显示报告路径。文件缺失时会提示如何生成报告。通过看板生成后，报告会自动刷新。
+### 接入后一直显示「等待覆盖率报告」
+
+| 现象 | 检查与处理 |
+| --- | --- |
+| 安装并启动了 CLI，终端提示找不到报告 | 先点击看板的「运行测试」，或使用上面的手动生成命令。单独启动看板只会监听已配置的报告路径。 |
+| 普通 `npm test` 成功，仍没有报告 | 检查测试脚本是否开启覆盖率，以及输出格式是否包含 `json`。测试通过只说明用例执行成功。 |
+| 「运行测试」按钮不可用 | 若在浏览器直接导入或在线体验，请改用本地 CLI。若已在本地 CLI，按顶部提示核对项目目录、Vitest 与覆盖率插件版本，以及 `--report` 指向的文件名。 |
+| 点击后测试结束，报告仍缺失 | 打开「查看日志」，检查是否找到测试、是否加载了测试配置，以及采集插件或覆盖率输出是否报错。 |
+| 明明已经生成了 JSON，仍在等待 | 核对终端显示的项目和报告路径。目录不一致时使用 `--root`、`--report` 或更新 `coverview.config.json` 中的 `report`。 |
+| 报告已就绪，文件列表却为空或部分缺失 | 到「统计范围核验」对照 `include` / `exclude` 和报告条目。由 CI 生成的报告若记录了另一台机器的绝对路径，可先用网页导入并选择对应版本的源码目录。 |
+| 「测试执行概况」为空，或变更报告来源未核验 | 在本地看板运行一次测试，以记录用例结果并关联当前源码。单独的覆盖率 JSON 只有代码命中数据。 |
 
 ### 配置统计范围
 
@@ -54,7 +92,7 @@ npx coverview init
 }
 ```
 
-`init` 不覆盖已有文件。默认覆盖 src 下源码；没有 src 的项目使用全项目源码模式，并排除测试、声明、构建、依赖和配置文件。请根据自己的项目调整 include，避免遗漏业务目录或把生成代码纳入分母。`exclude` 追加到内置排除规则；内置排除测试、声明、配置、依赖、构建与 CoverView 自身数据目录。设置较大的 include 后，范围核验会将未采集源码明确列出。
+`init` 不覆盖已有文件。默认覆盖 src 下源码；没有 src 的项目使用全项目源码模式，并排除测试、声明、构建、依赖和配置文件。例如源码分别放在 `src` 与 `lib` 时，设置 `"include": ["src/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"]`，重新运行测试后在「统计范围核验」检查漏采文件。`exclude` 追加到内置排除规则；内置排除测试、声明、配置、依赖、构建与 CoverView 自身数据目录。设置较大的 include 后，范围核验会将未采集源码明确列出。
 
 ```sh
 npx coverview --root ./my-project --port 4318
@@ -115,12 +153,12 @@ export default defineConfig(withCoverView({
 
 线上版不运行你电脑上的测试命令。它提供一个来自真实 Vitest 执行的示例项目，也可查看自己的报告：
 
-1. 使用测试框架的 `json` reporter 生成 `coverage-final.json`。
+1. 使用测试框架的**覆盖率** `json` reporter 生成 `coverage-final.json`，或从 CI 下载同格式的产物。
 2. 点击“导入报告”；不要使用只含汇总信息的 `json-summary`。
 3. 选择对应项目源码目录，在浏览器内存中匹配文件。
 4. 点击函数或分支缺口，跳转对应源码行。
 
-导入支持兼容的 Istanbul 文件覆盖率 JSON；自动运行仅适配 Vitest。它不宣称已经接入 Jest、Playwright 或业务场景映射。不同框架和 provider 的报告口径应分别比较。
+导入展示报告中的覆盖率与缺口。要查看本机的统计范围和 Git 变更，请启动本地 CLI。不同框架和 provider 的报告口径应分别比较。
 
 源码匹配使用相对路径。存在同名歧义时不会随意绑定，请选择完整项目根目录。源码内容仅保留在当前页面内存，刷新后需要重新选择。
 

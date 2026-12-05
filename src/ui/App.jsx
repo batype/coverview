@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScopePanel, TablesPanel, ChangesPanel, ExecutionPanel } from './AnalysisPanels.jsx';
-import { SetupGuide } from './SetupGuide.jsx';
 import { overallCoverage } from '../core/tables.mjs';
 import { normalizeReport } from '../core/coverage.mjs';
 const views = { overview: '覆盖总览', scope: '统计范围核验', tables: '模块 / 文件指标', changes: '变更代码覆盖', execution: '测试执行概况' };
@@ -28,6 +27,9 @@ function Icon({ name, size = 18 }) {
     download: <><path d="M12 3v13m-5-5 5 5 5-5M4 18v3h16v-3"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.file}</svg>;
+}
+function DocsLink({ section = '', children, className }) {
+  return <a className={className} href={new URL(`docs/${section ? `#${section}` : ''}`, baseURL).href} target="_blank" rel="noopener">{children}</a>;
 }
 function OverallCard({ summary, scope }) {
   const metric = overallCoverage(summary);
@@ -69,7 +71,7 @@ export default function App() {
   const [source, setSource] = useState(''), [sourceError, setSourceError] = useState(''), [sourceRevision, setSourceRevision] = useState(0);
   const [error, setError] = useState(''), [toast, setToast] = useState(''), [activeTab, setActiveTab] = useState('code');
   const [focusLine, setFocusLine] = useState(0), [chunk, setChunk] = useState(0), [gapFilter, setGapFilter] = useState('all'), [onlyGapLines, setOnlyGapLines] = useState(false);
-  const [onboarding, setOnboarding] = useState(false), [showLogs, setShowLogs] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('coverview-theme') || 'system'; } catch { return 'system'; } });
   const importRef = useRef(null), directoryRef = useRef(null), codeRef = useRef(null);
   const file = report?.files.find(item => item.id === selected);
@@ -86,22 +88,6 @@ export default function App() {
     try { localStorage.setItem('coverview-theme', theme); } catch {}
     return () => media.removeEventListener('change', apply);
   }, [theme]);
-  useEffect(() => {
-    if (!onboarding) return;
-    const previous = document.activeElement;
-    const dialog = document.querySelector('.modal');
-    dialog?.querySelector('button')?.focus();
-    const handle = event => {
-      if (event.key === 'Escape') setOnboarding(false);
-      if (event.key !== 'Tab' || !dialog) return;
-      const items = [...dialog.querySelectorAll('button,a[href],input')].filter(item => !item.disabled);
-      const first = items[0], last = items.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    document.addEventListener('keydown', handle);
-    return () => { document.removeEventListener('keydown', handle); previous?.focus?.(); };
-  }, [onboarding]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 2600); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     let active = true, timer;
@@ -204,7 +190,6 @@ export default function App() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'coverview-gaps.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  async function copy(value) { try { await navigator.clipboard.writeText(value); setToast('接入命令已复制'); } catch { setToast('复制不可用，请手动选择命令'); } }
   const files = (report?.files || []).filter(f => f.path.toLowerCase().includes(search.toLowerCase()) && (!onlyMissing || f.issues.length > 0));
   const issues = (file?.issues || []).filter(issue => gapFilter === 'all' || issue.kind === gapFilter);
   const lineMap = new Map(file?.lines.map(line => [line.line, line]) || []);
@@ -221,13 +206,13 @@ export default function App() {
       <label className="search"><Icon name="search" size={16}/><input aria-label="搜索文件" placeholder="搜索文件…" value={search} onChange={e => setSearch(e.target.value)}/><kbd>⌕</kbd></label>
       <label className="check-row"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>仅看存在缺口的文件</label>
       <div className="file-tree"><Tree node={treeOf(files)} selected={selected} onSelect={chooseFile}/>{!files.length && <p className="small-empty">{report ? '没有匹配的文件' : '生成报告后显示文件'}</p>}</div>
-      <div className="side-bottom"><p><span className="privacy-dot"/>报告与源码只在本地处理</p><button onClick={() => setOnboarding(true)}><Icon name="book" size={16}/>接入说明</button><button onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} aria-label="切换主题"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={16}/>{({ system: '跟随系统', light: '浅色模式', dark: '深色模式' })[theme]}</button></div>
+      <div className="side-bottom"><p><span className="privacy-dot"/>报告与源码只在本地处理</p><DocsLink><Icon name="book" size={16}/>接入文档</DocsLink><button onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} aria-label="切换主题"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={16}/>{({ system: '跟随系统', light: '浅色模式', dark: '深色模式' })[theme]}</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><span className="breadcrumb">工作台 <span>/</span> <strong>{views[view]}</strong></span><div className="top-actions"><button className="button quiet" onClick={() => setOnboarding(true)}><Icon name="book" size={16}/>接入项目</button><button className="button" onClick={() => importRef.current.click()}><Icon name="upload" size={16}/>导入报告</button><button className="button primary" disabled={mode !== 'live' || (!backend?.runner.ready && !backend?.run?.running)} onClick={() => runTests(backend?.run?.running)}><Icon name={backend?.run?.running ? 'stop' : 'play'} size={16}/>{backend?.run?.running ? '停止测试' : '运行测试'}</button></div></header>
+      <header className="topbar"><span className="breadcrumb">工作台 <span>/</span> <strong>{views[view]}</strong></span><div className="top-actions"><DocsLink className="button quiet"><Icon name="book" size={16}/>接入文档</DocsLink><button className="button" onClick={() => importRef.current.click()}><Icon name="upload" size={16}/>导入报告</button><button className="button primary" disabled={mode !== 'live' || (!backend?.runner.ready && !backend?.run?.running)} onClick={() => runTests(backend?.run?.running)}><Icon name={backend?.run?.running ? 'stop' : 'play'} size={16}/>{backend?.run?.running ? '停止测试' : '运行测试'}</button></div></header>
       <div className="main-content">
         <div className="page-heading"><div><div className="eyebrow">COVERAGE EXPLORER</div><h1>{view === 'overview' ? '覆盖率，看得见。' : views[view]}</h1><p>从统计范围到代码变更，让每一项覆盖率都有据可查。</p></div><div className="report-state"><span className={backend?.run?.running ? 'state-dot running' : 'state-dot'}/>{backend?.run?.running ? '测试执行中' : report ? '报告已就绪' : '等待覆盖率报告'}<small>{mode === 'live' ? '本地 Vitest · 自动刷新' : mode === 'import' ? '浏览器本地导入' : '真实 Vitest 示例报告'}</small></div></div>
-        {mode === 'demo' && <div className="notice"><Icon name="code"/><span><strong>正在体验示例项目</strong> · 查看刻意保留的测试缺口。导入自己的报告，或在项目中启动 CLI，即可查看真实项目。</span><button onClick={() => setOnboarding(true)}>查看接入方式</button></div>}
+        {mode === 'demo' && <div className="notice"><Icon name="code"/><span><strong>正在体验示例项目</strong> · 查看刻意保留的测试缺口。导入自己的报告，或在项目中启动 CLI，即可查看真实项目。</span><DocsLink>查看接入方式</DocsLink></div>}
         {mode === 'import' && <div className="notice"><Icon name="upload"/><span>报告已在浏览器本地解析。选择对应的项目源码目录，即可跳转查看原文。</span><button onClick={() => directoryRef.current.click()}>选择源码目录</button></div>}
         {error && <div role="alert" className="notice error"><span>{error}</span><button aria-label="关闭提示" onClick={() => setError('')}><Icon name="close" size={16}/></button></div>}
         {mode === 'live' && backend?.sonar && <div className={`notice ${backend.sonar.warnings.length ? 'warn' : ''}`}>
@@ -238,7 +223,7 @@ export default function App() {
             {backend.sonar.warnings.map(warning => <div key={warning}>{warning}</div>)}
           </div>
         </div>}
-        {mode === 'live' && !backend?.runner.ready && <div className="notice warn"><span>{backend?.runner.reason}</span><button onClick={() => setOnboarding(true)}>接入说明</button></div>}
+        {mode === 'live' && !backend?.runner.ready && <div className="notice warn"><span>{backend?.runner.reason}</span><DocsLink section="troubleshooting">查看排障</DocsLink></div>}
         {mode === 'live' && backend?.run && !backend.run.running && <div className={`notice ${backend.run.exitCode === 0 ? 'success' : 'warn'}`}><span>{backend.run.canceled ? '测试已停止。' : backend.run.exitCode === 0 ? '测试执行通过。' : '测试未通过。'}{stale ? ' 当前展示的是之前的报告，本次没有生成新报告。' : ' 本次覆盖率报告已更新。'}</span><button onClick={() => setShowLogs(!showLogs)}>查看日志</button></div>}
         {showLogs && <pre className="run-logs" aria-label="测试执行日志">{backend?.run?.logs || '还没有执行日志。'}</pre>}
         {analysisError && <div role="alert" className="notice warn"><span>{analysisError}；当前分析数据可能已过期。</span></div>}
@@ -260,7 +245,7 @@ export default function App() {
             <div className="source-footer">颜色表示执行情况，不代表测试断言或业务逻辑一定正确。</div>
           </div>
           <aside className="gaps-panel"><div className="gaps-heading"><span className="gap-symbol"><Icon name="branch"/></span><div><h2>待补测位置</h2><p>点击定位到具体代码</p></div><span className="count-badge">{file.issues.length}</span></div><div className="gap-filters">{[['all', '全部'], ['branch', '分支'], ['function', '函数'], ['line', '行']].map(([key, label]) => <button className={gapFilter === key ? 'active' : ''} key={key} onClick={() => setGapFilter(key)}>{label}</button>)}</div><div className="gap-list">{issues.map((issue, i) => <button className={`gap-item ${focusLine === issue.line ? 'selected' : ''}`} onClick={() => jump(issue)} key={`${issue.kind}-${issue.line}-${i}`}><span className={`kind-tag ${issue.kind}`}>{kinds[issue.kind]}</span><span className="issue-line">L{issue.line}</span><strong>{issue.title}</strong><p>{issue.detail}</p><span className="locate-label">查看源码</span></button>)}{!issues.length && <div className="small-empty"><Icon name="check" size={24}/><p>当前分类没有未覆盖项</p></div>}</div><div className="gap-tip">先补关键分支与异常路径，再考虑提升整体覆盖率。</div></aside>
-        </section> : <section className="empty-state report-empty"><Icon name="grid" size={40}/><h2>{mode === 'loading' ? '正在连接看板…' : report ? '统计范围内没有文件' : '从第一份覆盖率报告开始'}</h2><p>{report ? '检查 include 是否匹配实际源码；没有可执行项时显示 —，不会当作 100%。' : '已有报告可以直接导入；已接入 Vitest 的本地项目可以点击“运行测试”。'}</p><div className="report-empty-actions"><button className="button" onClick={() => importRef.current.click()}>导入 coverage-final.json</button>{!report && <button className="button" onClick={() => setOnboarding(true)}>如何生成报告</button>}</div></section>}
+        </section> : <section className="empty-state report-empty"><Icon name="grid" size={40}/><h2>{mode === 'loading' ? '正在连接看板…' : report ? '统计范围内没有文件' : '从第一份覆盖率报告开始'}</h2><p>{report ? '检查 include 是否匹配实际源码；没有可执行项时显示 —，不会当作 100%。' : '已有报告可以直接导入；已接入 Vitest 的本地项目可以点击“运行测试”。'}</p><div className="report-empty-actions"><button className="button" onClick={() => importRef.current.click()}>导入 coverage-final.json</button>{!report && <DocsLink className="button" section="frameworks">如何生成报告</DocsLink>}</div></section>}
         </>}
         <footer className="bottom-note"><span>CoverView · 0.2.3</span><span>{mode === 'live' ? `统计范围：${backend?.include?.join('，') || '项目源码'}` : '支持 Istanbul JSON · Vitest 原始源码映射'} </span></footer>
       </div>
@@ -268,11 +253,5 @@ export default function App() {
     <input type="file" accept=".json,application/json" ref={importRef} onChange={importReport} hidden aria-label="导入覆盖率 JSON"/>
     <input type="file" multiple webkitdirectory="" ref={directoryRef} onChange={importDirectory} hidden aria-label="选择源码目录"/>
     {toast && <div className="toast" role="status"><Icon name="check" size={16}/>{toast}</div>}
-    {onboarding && <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setOnboarding(false); }}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <button className="modal-close" aria-label="关闭接入说明" onClick={() => setOnboarding(false)}><Icon name="close"/></button>
-        <SetupGuide onCopy={copy} onClose={() => setOnboarding(false)}/>
-      </section>
-    </div>}
   </div>;
 }

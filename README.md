@@ -2,7 +2,7 @@
 
 在项目中启动的测试覆盖率看板：运行 Vitest、查看未覆盖行/函数/分支，点击缺口定位源码。
 
-[在线体验与报告查看](https://batype.github.io/coverview/) · [源码与问题反馈](https://github.com/batype/coverview)
+[在线体验](https://batype.github.io/coverview/) · [独立接入文档](https://batype.github.io/coverview/docs/) · [npm 安装](https://www.npmjs.com/package/@batype/coverview) · [源码与问题反馈](https://github.com/batype/coverview)
 
 当前版本面向代码执行覆盖率。用例与代码的逐条关联、业务需求覆盖度、自动补写测试不包含在本版本内。覆盖率高不代表断言充分或业务逻辑正确。
 
@@ -38,14 +38,16 @@
    ```
 
    例如，若已安装的 Vitest 是 `4.1.12`，安装 `npm install -D @vitest/coverage-v8@4.1.12`。已有可用的测试配置和测试用例时，可以直接沿用。
-3. 下载 [v0.2.3 安装包](https://github.com/batype/coverview/releases/download/v0.2.3/batype-coverview-0.2.3.tgz)，把文件放在当前项目目录，然后运行：
+3. 在项目目录从 npmjs 安装并启动。
 
    ```sh
-   npm install -D ./batype-coverview-0.2.3.tgz
+   npm install -D @batype/coverview
    npx coverview
    ```
 
-4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，v0.2.3 会在终端提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
+   离线环境也可使用 [GitHub Release](https://github.com/batype/coverview/releases) 提供的 `.tgz`。
+
+4. 打开终端打印的本地地址，点击「运行测试」。首次启动没有报告时，终端会提示报告路径和生成方式。测试结束后，默认生成 `coverage/coverage-final.json`，看板会自动读取。
 
 CLI 使用当前项目的 Vitest 配置运行测试，并指定 V8 覆盖率采集、文件范围、报告目录和 JSON 输出。测试结果另行保存在 `.coverview/`，常用的本地产物可以加到 `.gitignore`。普通自动采集和手动运行 Vitest 时，请用独立的覆盖率目录存放报告。Vitest 默认会在执行前清理输出目录。 [Vitest 覆盖率配置](https://vitest.dev/config/coverage.html#coverage-reportsdirectory)
 
@@ -61,6 +63,20 @@ npx coverview --report coverage/coverage-final.json
 已经有报告时，直接执行第二行，把路径换成实际输出文件，例如 `npx coverview --report artifacts/coverage/coverage-final.json`。`--report` 相对项目根目录（`--root`）解析，也接受该目录内的绝对文件路径。手动读取支持自定义 `.json` 文件名。使用看板自动采集时，文件名需为 `coverage-final.json`。
 
 Jest 等工具已经生成兼容的逐文件 Istanbul JSON 时，可以用同样方式读取或在浏览器导入。HTML、LCOV、`coverage-summary.json` 和 Vitest 的测试执行 JSON 各有不同用途，源码缺口视图需要带语句、函数和分支位置的完整覆盖率 JSON。
+
+### 常用测试框架配置
+
+[独立接入文档](https://batype.github.io/coverview/docs/) 提供各框架的配置文件、运行命令、报告路径及排障说明。
+
+| 框架 | 覆盖率配置 | 查看方式 |
+| --- | --- | --- |
+| [Vitest](https://batype.github.io/coverview/docs/#vitest) | 同版本 `@vitest/coverage-v8`，`test.coverage.reporter` 包含 `json` | 看板运行，或读取完整 JSON |
+| [Jest](https://batype.github.io/coverview/docs/#jest) | `collectCoverageFrom`、`coverageDirectory`、`coverageReporters`，运行 `jest --coverage` | 读取完整 JSON |
+| [Playwright](https://batype.github.io/coverview/docs/#playwright) | 应用使用 Istanbul 插桩，测试 fixture 收集计数，`nyc report --reporter=json` 汇总 | 读取完整 JSON |
+| [Cypress](https://batype.github.io/coverview/docs/#cypress) | 应用使用 Istanbul 插桩，注册 `@cypress/code-coverage`，在 NYC reporter 中加入 `json` | 读取完整 JSON |
+| [Mocha / Node.js](https://batype.github.io/coverview/docs/#node) | 使用 c8 运行测试并输出 `json` reporter | 读取完整 JSON |
+
+启动本地看板时可用 `--report` 指定所选框架的完整 JSON，亦可直接在在线查看器导入。
 
 ### 接入后一直显示「等待覆盖率报告」
 

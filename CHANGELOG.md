@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布
+
+- 将接入说明迁移至可分享、可定位到各章节的独立 `/docs/` 页面。
+- 更新 npmjs 安装入口，并补充 Vitest、Jest、Playwright、Cypress、Mocha 和 Node.js 测试接入示例。
+
 ## 0.2.3
 
 - 在覆盖总览新增按行与分支计数加权的总体覆盖率，提示漏采文件或报告统计范围。

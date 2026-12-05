@@ -63,7 +63,12 @@ export async function startCoverView(options = {}) {
       if (url.pathname === '/api/source') { const data = await coverage(); return json(res, 200, { source: await readSource(config, data.sources, url.searchParams.get('id')) }); }
       if (url.pathname.startsWith('/api/')) return json(res, 404, { error: '未找到接口。' });
       const decoded = decodeURIComponent(url.pathname);
-      const file = resolve(dist, '.' + (decoded === '/' ? '/index.html' : decoded));
+      if (decoded === '/docs') {
+        res.writeHead(308, { Location: `/docs/${url.search}` });
+        return res.end();
+      }
+      const pathname = decoded === '/' || decoded === '/docs/' ? `${decoded}index.html` : decoded;
+      const file = resolve(dist, '.' + pathname);
       if (!inside(dist, file)) return json(res, 403, { error: '路径不可访问。' });
       const body = await readFile(file).catch(() => null);
       if (!body) return json(res, 404, { error: '页面资源不存在，请先执行 npm run build。' });
